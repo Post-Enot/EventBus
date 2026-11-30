@@ -1,31 +1,48 @@
-﻿using System;
+﻿#nullable enable
+
+using System;
 using UnityEngine;
 
 namespace PostEnot.Toolkits.EventManagement
 {
     /// <summary>
-    /// Предоставляет сериализуемый адаптер, позволяющий через инспектор выбрать любой тип события,
-    /// помеченный атрибутом <see cref="TypedEventAttribute"/> и перенаправлять его вызов в
-    /// <see cref="UnityEngine.Events.UnityEvent"/>.
+    /// Сериализуемая ссылка на событие шины, выбираемое в инспекторе.
+    /// Внутри — закрытый по типу события адаптер <see cref="TypedEvent{TEvent}"/>,
+    /// создаваемый редакторным пикером. Обратный вызов не получает полезную нагрузку события.
     /// </summary>
     [Serializable]
-    public sealed class TypedEvent : ITypedEvent
+    public sealed class TypedEvent
     {
         #region Inspector
-        [SerializeReference] private ITypedEvent typedEvent;
+        [SerializeReference] private ITypedEvent? source;
         #endregion
 
         /// <summary>
-        /// Возвращает <see langword="true"/>, если тип события был выбран в инспекторе и адаптер готов к использованию.
+        /// Возвращает <see langword="true"/>, если тип события выбран и ссылка готова к использованию.
         /// </summary>
-        public bool IsInitialized => typedEvent != null;
+        public bool IsConfigured => source != null;
 
-        public void Register(IEventBus eventBus) => typedEvent.Register(eventBus);
+        /// <summary>
+        /// Подписывает обратный вызов на выбранное событие.
+        /// </summary>
+        /// <param name="eventBus">Шина событий.</param>
+        /// <param name="callback">Обратный вызов без параметров.</param>
+        public void Register(IEventBus eventBus, EventCallback callback)
+        {
+            source?.Register(eventBus, callback);
+        }
 
-        public void Unregister(IEventBus eventBus) => typedEvent.Unregister(eventBus);
-
-        public bool IsRegistered(IEventBus eventBus) => typedEvent.IsRegistered(eventBus);
-
-        public void ClearCallbacks() => typedEvent.ClearCallbacks();
+        /// <summary>
+        /// Отменяет регистрацию обратного вызова.
+        /// </summary>
+        /// <param name="eventBus">Шина событий.</param>
+        /// <param name="callback">Ранее зарегистрированный обратный вызов.</param>
+        /// <returns>
+        /// <see langword="true"/>, если регистрация была найдена и снята; иначе <see langword="false"/>.
+        /// </returns>
+        public bool Unregister(IEventBus eventBus, EventCallback callback)
+        {
+            return (source != null) && source.Unregister(eventBus, callback);
+        }
     }
 }

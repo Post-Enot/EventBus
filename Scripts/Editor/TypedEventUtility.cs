@@ -1,42 +1,32 @@
-﻿using System;
+﻿#nullable enable
+
+using System;
 
 namespace PostEnot.Toolkits.EventManagement.Editor
 {
     internal static class TypedEventUtility
     {
-        public static object CreateTypedEventInstance(Type eventArgumentType)
+        public static object? CreateTypedEvent(Type? eventType)
         {
-            if (eventArgumentType == null)
+            if (eventType == null)
             {
                 return null;
             }
-            Type openGenericType = typeof(TypedEvent<>);
-            Type closedGenericType = openGenericType.MakeGenericType(eventArgumentType);
-            return Activator.CreateInstance(closedGenericType);
+            Type closedType = typeof(TypedEvent<>).MakeGenericType(eventType);
+            return Activator.CreateInstance(closedType);
         }
 
-        public static Type GetEventTypeOfTypedEvent(object typedEvent)
+        public static object? CreateTypedEventRedirector(Type? eventType)
         {
-            if (typedEvent is not ITypedEvent)
+            if (eventType == null)
             {
                 return null;
             }
-            Type typedEventType = typedEvent.GetType();
-            Type genericTypedEventTypeDefinition = typedEventType.GetGenericTypeDefinition();
-            Type targetGenericTypeDefinition = typeof(TypedEvent<>);
-            if (genericTypedEventTypeDefinition != targetGenericTypeDefinition)
-            {
-                return null;
-            }
-            Type[] genericArguments = typedEventType.GetGenericArguments();
-            if ((genericArguments == null) || (genericArguments.Length == 0))
-            {
-                return null;
-            }
-            return genericArguments[0];
+            Type closedType = typeof(TypedEventRedirector<>).MakeGenericType(eventType);
+            return Activator.CreateInstance(closedType);
         }
 
-        public static string GetTypedEventMenuName(Type type)
+        public static string GetTypedEventMenuName(Type? type)
         {
             if (type == null)
             {
@@ -56,10 +46,10 @@ namespace PostEnot.Toolkits.EventManagement.Editor
             {
                 return type.Name;
             }
-            return attribute.MenuName;
+            return attribute.MenuName!;
         }
 
-        public static int Compare(Type x, Type y)
+        public static int Compare(Type? x, Type? y)
         {
             if ((x == null) && (y == null))
             {

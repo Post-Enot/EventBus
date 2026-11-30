@@ -1,4 +1,4 @@
-# Event Bus
+﻿# Event Bus
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 [![Unity](https://img.shields.io/badge/Unity-6000.0.0%2B-blue)](https://unity.com/)
@@ -10,6 +10,7 @@
 1. Строго типизированная шина событий.
 2. Удобный API для контроля жизненного цикла регистраций обратных вызовов.
 3. Корректная работа с отключённым `Domain Reload`.
+4. Сериализуемые ссылки на события: `TypedEvent` (выбор в инспекторе) и `TypedEventRedirector` (перенаправление в `UnityEvent`).
 
 ## 📦 Установка
 
@@ -234,6 +235,57 @@ private void OnDestroy() => _receiver.UnregisterAll();
 ### Манипуляторы событий: `IEventBroker`
 
 Представляет собой объединение `IEventReceiver` и `IEventInvoker`.
+
+## Ссылки на события
+
+### `TypedEvent` и `TypedEvent<TEvent>`
+
+Позволяют хранить в компоненте или `ScriptableObject` ссылку на тип события, выбираемую в инспекторе, и подписываться на неё обычным C#-колбэком. Удобно, когда событие выбирает дизайнер, а обработчик пишет программист.
+
+```csharp
+[SerializeField] private TypedEvent onPlayerDied;
+
+private void OnEnable() => onPlayerDied.Register(eventBus, OnPlayerDied);
+
+private void OnDisable() => _ = onPlayerDied.Unregister(eventBus, OnPlayerDied);
+
+private void OnPlayerDied() { /* ... */ }
+```
+
+В инспекторе у поля `TypedEvent` — пункт `<None>` и все типы, помеченные атрибутом `[TypedEvent]` (события ввода генератор размечает автоматически). Обратный вызов — `EventCallback` без параметров: полезная нагрузка события в него не передаётся, поэтому ссылка подходит для события любого типа.
+
+Типизированный вариант `TypedEvent<TEvent>` не требует `[TypedEvent]` и не показывает пикер: тип известен из кода. Он поддерживает и подписку без контекста, и подписку с контекстом:
+
+```csharp
+var onPlayerDied = new TypedEvent<PlayerDiedEvent>();
+
+onPlayerDied.Register(eventBus, () => { /* без контекста */ });
+onPlayerDied.Register(eventBus, context => { /* context — PlayerDiedEvent */ });
+```
+
+Один экземпляр `TypedEvent<TEvent>` допускает несколько подписчиков; `Unregister` снимает ровно переданный колбэк. `TypedEvent` (без generic) — инспекторная обёртка: внутри `[SerializeReference] ITypedEvent`, редакторный пикер создаёт `TypedEvent<TEvent>`.
+
+### `TypedEventRedirector` и `TypedEventRedirector<TEvent>`
+
+Если событие нужно перенаправить в `UnityEvent` (вызов методов из инспектора), используйте `TypedEventRedirector`:
+
+```csharp
+[SerializeField] private TypedEventRedirector onPlayerDied;
+
+private void OnEnable() => onPlayerDied.Register(eventBus);
+
+private void OnDisable() => onPlayerDied.Unregister(eventBus);
+```
+
+В инспекторе — пикер события и `UnityEvent`; у типизированного `TypedEventRedirector<TEvent>` — `UnityEvent<TEvent>` с контекстом события. `IsRegistered` и `ClearCallbacks` работают как раньше.
+
+### Миграция 0.2.0
+
+Версия `0.2.0` ломает обратную совместимость:
+
+- `TypedEvent` теперь — ссылка на событие с C#-колбэком (`ITypedEvent` + `TypedEvent<TEvent>`).
+- Прежний `TypedEvent` (пикер + `UnityEvent`) переименован в `TypedEventRedirector`; прежний `TypedEvent<TEvent>` — в `TypedEventRedirector<TEvent>`; `ITypedEvent` — в `ITypedEventRedirector`.
+- Сериализованные ссылки не мигрируют автоматически: managed reference хранит имя типа. Старые поля `TypedEvent`/`TypedEvent<TEvent>` нужно переназначить на `TypedEventRedirector`/`TypedEventRedirector<TEvent>` и заново выбрать события в инспекторе.
 
 ## Интеграция с системой ввода Unity Input System
 

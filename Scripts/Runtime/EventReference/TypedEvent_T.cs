@@ -1,39 +1,136 @@
-﻿using System;
+﻿#nullable enable
+
+using System;
+using System.Collections.Generic;
 using UnityEngine;
-using UnityEngine.Events;
 
 namespace PostEnot.Toolkits.EventManagement
 {
     /// <summary>
-    /// Предоставляет сериализуемый адаптер, перенаправлять его вызов события типа <typeparamref name="TEvent"/>
-    /// из шины событий в <see cref="UnityEvent{TEvent}"/>. В отличие от <see cref="TypedEvent"/>, позволяет
-    /// явно задать тип события через <typeparamref name="TEvent"/>.
+    /// Типизированная ссылка на событие <typeparamref name="TEvent"/>: подписка без полезной нагрузки
+    /// и подписка с ней. Экземпляр создаётся редакторным пикером для <see cref="TypedEvent"/>,
+    /// но может использоваться и напрямую из кода.
     /// </summary>
     [Serializable]
     public sealed class TypedEvent<TEvent> : ITypedEvent
     {
-        #region Inspector
-        [SerializeField] private UnityEvent<TEvent> @event;
-        #endregion
+        [NonSerialized] private List<Registration>? _registrations;
 
-        public UnityEvent<TEvent> Event => @event;
+        /// <inheritdoc />
+        public Type EventType => typeof(TEvent);
 
-        public void Register(IEventBus eventBus) => eventBus.Register<TEvent>(HandleEvent);
-
-        public void Unregister(IEventBus eventBus) => eventBus.Unregister<TEvent>(HandleEvent);
-
-        public bool IsRegistered(IEventBus eventBus) => eventBus.IsRegistered<TEvent>(HandleEvent);
-
-        public void ClearCallbacks()
+        /// <summary>
+        /// Подписывает обратный вызов без параметров на событие <typeparamref name="TEvent"/>.
+        /// </summary>
+        public void Register(IEventBus eventBus, EventCallback callback)
         {
-            @event.RemoveAllListeners();
-            int count = @event.GetPersistentEventCount();
-            for (int i = 0; i < count; i += 1)
+            ValidateArguments(eventBus, callback);
+            if (IndexOf(eventBus, callback) >= 0)
             {
-                @event.SetPersistentListenerState(i, UnityEventCallState.Off);
+                return;
+            }
+            eventBus.Register<TEvent>(callback);
+            Add(eventBus, callback);
+        }
+
+        /// <summary>
+        /// Подписывает обратный вызов с контекстом события <typeparamref name="TEvent"/>.
+        /// </summary>
+        public void Register(IEventBus eventBus, EventCallback<TEvent> callback)
+        {
+            ValidateArguments(eventBus, callback);
+            if (IndexOf(eventBus, callback) >= 0)
+            {
+                return;
+            }
+            eventBus.Register<TEvent>(callback);
+            Add(eventBus, callback);
+        }
+
+        /// <summary>
+        /// Отменяет регистрацию обратного вызова без параметров.
+        /// </summary>
+        /// <returns>
+        /// <see langword="true"/>, если регистрация была найдена и снята; иначе <see langword="false"/>.
+        /// </returns>
+        public bool Unregister(IEventBus eventBus, EventCallback callback)
+        {
+            ValidateArguments(eventBus, callback);
+            int index = IndexOf(eventBus, callback);
+            if (index < 0)
+            {
+                return false;
+            }
+            bool removed = eventBus.Unregister<TEvent>(callback);
+            _registrations!.RemoveAt(index);
+            return removed;
+        }
+
+        /// <summary>
+        /// Отменяет регистрацию обратного вызова с контекстом события.
+        /// </summary>
+        /// <returns>
+        /// <see langword="true"/>, если регистрация была найдена и снята; иначе <see langword="false"/>.
+        /// </returns>
+        public bool Unregister(IEventBus eventBus, EventCallback<TEvent> callback)
+        {
+            ValidateArguments(eventBus, callback);
+            int index = IndexOf(eventBus, callback);
+            if (index < 0)
+            {
+                return false;
+            }
+            bool removed = eventBus.Unregister<TEvent>(callback);
+            _registrations!.RemoveAt(index);
+            return removed;
+        }
+
+        private static void ValidateArguments(IEventBus eventBus, Delegate callback)
+        {
+            if (eventBus == null)
+            {
+                throw new ArgumentNullException(nameof(eventBus));
+            }
+            if (callback == null)
+            {
+                throw new ArgumentNullException(nameof(callback));
             }
         }
 
-        private void HandleEvent(TEvent context) => @event.Invoke(context);
+        private int IndexOf(IEventBus eventBus, Delegate callback)
+        {
+            if (_registrations == null)
+            {
+                return -1;
+            }
+            for (int i = 0; i < _registrations.Count; i += 1)
+            {
+                Registration registration = _registrations[i];
+                if (ReferenceEquals(registration.EventBus, eventBus) && registration.Callback.Equals(callback))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
+        private void Add(IEventBus eventBus, Delegate callback)
+        {
+            _registrations ??= new List<Registration>();
+            _registrations.Add(new Registration(eventBus, callback));
+        }
+
+        private readonly struct Registration
+        {
+            public Registration(IEventBus eventBus, Delegate callback)
+            {
+                EventBus = eventBus;
+                Callback = callback;
+            }
+
+            public IEventBus EventBus { get; }
+
+            public Delegate Callback { get; }
+        }
     }
 }

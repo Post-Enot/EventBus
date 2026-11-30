@@ -1,58 +1,42 @@
-﻿using System;
+﻿#nullable enable
+
+using System;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine.UIElements;
 
 namespace PostEnot.Toolkits.EventManagement.Editor
 {
+    /// <summary>
+    /// Пикер типа события для <see cref="TypedEvent"/>: список — все типы с
+    /// <see cref="TypedEventAttribute"/> (события ввода размечены генератором автоматически).
+    /// </summary>
     [CustomPropertyDrawer(typeof(TypedEvent))]
     internal sealed class TypedEventDrawer : PropertyDrawer
     {
+        private const string SourcePropertyName = "source";
+
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
-            Foldout foldout = new()
+            SerializedProperty sourceProperty = property.FindPropertyRelative(SourcePropertyName);
+            var picker = new TypedEventTypePopupField
             {
-                text = property.displayName
+                label = property.displayName
             };
-            foldout.BindProperty(property);
-            PropertyField typedEventField = new();
-            SerializedProperty typedEventProperty = property.FindPropertyRelative("typedEvent");
-            Type typedEventValue = TypedEventUtility.GetEventTypeOfTypedEvent(typedEventProperty.managedReferenceValue);
-            typedEventField.BindProperty(typedEventProperty);
-            typedEventField.AddToClassList(BaseField<int>.alignedFieldUssClassName);
-            TypedEventReferenceField typedEventReferenceField = new()
+            picker.SetValueWithoutNotify(GetEventType(sourceProperty.managedReferenceValue)!);
+            picker.RegisterValueChangedCallback(context =>
             {
-                label = "Event Type",
-                value = typedEventValue
-            };
-            UpdateTypedEventDisplaying(typedEventField, typedEventValue);
-            typedEventReferenceField.RegisterValueChangedCallback(context =>
-            {
-                if (typedEventProperty.managedReferenceValue is ITypedEvent typedEvent)
-                {
-                    typedEvent.ClearCallbacks();
-                }
-                typedEventProperty.managedReferenceValue = TypedEventUtility.CreateTypedEventInstance(context.newValue);
-                typedEventProperty.serializedObject.ApplyModifiedProperties();
-                typedEventField.MarkDirtyRepaint();
-                UpdateTypedEventDisplaying(typedEventField, context.newValue);
+                sourceProperty.serializedObject.Update();
+                sourceProperty.managedReferenceValue = TypedEventUtility.CreateTypedEvent(context.newValue);
+                sourceProperty.serializedObject.ApplyModifiedProperties();
+                EditorUtility.SetDirty(sourceProperty.serializedObject.targetObject);
             });
-            foldout.Add(typedEventReferenceField);
-            foldout.Add(typedEventField);
-            typedEventReferenceField.AddToClassList(TypedEventReferenceField.alignedFieldUssClassName);
-            return foldout;
+            return picker;
         }
 
-        private static void UpdateTypedEventDisplaying(PropertyField field, Type value)
+        private static Type? GetEventType(object? source)
         {
-            if (value == null)
-            {
-                field.style.display = DisplayStyle.None;
-            }
-            else
-            {
-                field.style.display = StyleKeyword.Null;
-            }
+            return source is ITypedEvent typedEvent ? typedEvent.EventType : null;
         }
     }
 }

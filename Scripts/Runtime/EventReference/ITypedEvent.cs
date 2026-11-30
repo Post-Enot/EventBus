@@ -1,13 +1,35 @@
-﻿namespace PostEnot.Toolkits.EventManagement
+﻿#nullable enable
+
+using System;
+
+namespace PostEnot.Toolkits.EventManagement
 {
+    /// <summary>
+    /// Адаптер конкретного типа события шины для <see cref="TypedEvent"/>: закрытая по типу события
+    /// подписка на обратный вызов без полезной нагрузки.
+    /// </summary>
     public interface ITypedEvent
     {
-        public void Register(IEventBus eventBus);
+        /// <summary>
+        /// Тип события, на который подписывается адаптер.
+        /// </summary>
+        public Type EventType { get; }
 
-        public void Unregister(IEventBus eventBus);
+        /// <summary>
+        /// Подписывает обратный вызов на событие.
+        /// </summary>
+        /// <param name="eventBus">Шина событий.</param>
+        /// <param name="callback">Обратный вызов без параметров.</param>
+        public void Register(IEventBus eventBus, EventCallback callback);
 
-        public bool IsRegistered(IEventBus eventBus);
-
-        public void ClearCallbacks();
+        /// <summary>
+        /// Отменяет регистрацию обратного вызова.
+        /// </summary>
+        /// <param name="eventBus">Шина событий.</param>
+        /// <param name="callback">Ранее зарегистрированный обратный вызов.</param>
+        /// <returns>
+        /// <see langword="true"/>, если регистрация была найдена и снята; иначе <see langword="false"/>.
+        /// </returns>
+        public bool Unregister(IEventBus eventBus, EventCallback callback);
     }
 }

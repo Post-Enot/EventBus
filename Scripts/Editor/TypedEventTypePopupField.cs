@@ -1,4 +1,6 @@
-﻿using System;
+﻿#nullable enable
+
+using System;
 using System.Collections.Generic;
 using UnityEditor;
 using UnityEngine.UIElements;
@@ -6,24 +8,20 @@ using UnityEngine.UIElements;
 namespace PostEnot.Toolkits.EventManagement.Editor
 {
     [UxmlElement]
-    internal partial class TypedEventReferenceField : PopupField<Type>
+    internal partial class TypedEventTypePopupField : PopupField<Type>
     {
-        public TypedEventReferenceField() : base(
+        public TypedEventTypePopupField() : base(
             InitChoices(),
             0,
-            TypedEventUtility.GetTypedEventMenuName,
-            TypedEventUtility.GetTypedEventMenuName) { }
+            type => TypedEventUtility.GetTypedEventMenuName(type),
+            type => TypedEventUtility.GetTypedEventMenuName(type)) { }
 
         private static List<Type> InitChoices()
         {
             TypeCache.TypeCollection types = TypeCache.GetTypesWithAttribute<TypedEventAttribute>();
-            int capacity = types.Count + 1;
-            List<Type> choices = new(capacity)
-            {
-                null
-            };
+            var choices = new List<Type>(types.Count + 1) { null! };
             choices.AddRange(types);
-            choices.Sort(TypedEventUtility.Compare);
+            choices.Sort((left, right) => TypedEventUtility.Compare(left, right));
             return choices;
         }
     }
