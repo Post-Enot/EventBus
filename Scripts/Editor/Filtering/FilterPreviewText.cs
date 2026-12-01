@@ -8,7 +8,7 @@ using UnityEngine;
 namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 {
     /// <summary>Собирает rich-text представление выражения для подсвеченного превью.</summary>
-    internal static class FilterPreviewText
+    public static class FilterPreviewText
     {
         /// <summary>Строит текст с тегами цвета по классам подсветки.</summary>
         public static string Build(string? source, FilterRegistry? registry)

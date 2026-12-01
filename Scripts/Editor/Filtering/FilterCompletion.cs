@@ -7,7 +7,7 @@ using PostEnot.Toolkits.EventManagement.Filtering;
 namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 {
     /// <summary>Откуда взялся кандидат автодополнения.</summary>
-    internal enum FilterCompletionKind
+    public enum FilterCompletionKind
     {
         Function,
         Builtin,
@@ -15,7 +15,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
     }
 
     /// <summary>Кандидат автодополнения.</summary>
-    internal readonly struct FilterCompletionItem
+    public readonly struct FilterCompletionItem
     {
         public FilterCompletionItem(
             string name,
@@ -43,7 +43,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
     }
 
     /// <summary>Что подставлять и какие есть варианты.</summary>
-    internal readonly struct FilterCompletionResult
+    public readonly struct FilterCompletionResult
     {
         public static readonly FilterCompletionResult Empty = new(0, 0, Array.Empty<FilterCompletionItem>());
 
@@ -64,7 +64,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
     }
 
     /// <summary>Результат подстановки кандидата.</summary>
-    internal readonly struct FilterCompletionApply
+    public readonly struct FilterCompletionApply
     {
         public FilterCompletionApply(string text, int caret)
         {
@@ -80,7 +80,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
     /// <summary>
     /// Автодополнение и справка по каретке. Чистая логика без UIElements — покрывается тестами.
     /// </summary>
-    internal static class FilterCompletion
+    public static class FilterCompletion
     {
         /// <summary>Ищет кандидатов для слова под кареткой.</summary>
         public static FilterCompletionResult Compute(
