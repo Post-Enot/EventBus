@@ -4,7 +4,8 @@
     "references": [
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner",
-        "PostEnot.EventBus.Runtime"
+        "PostEnot.EventBus.Runtime",
+        "PostEnot.EventBus.Editor"
     ],
     "includePlatforms": [
         "Editor"

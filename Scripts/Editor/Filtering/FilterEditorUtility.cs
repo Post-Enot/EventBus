@@ -9,7 +9,37 @@ using UnityEngine;
 
 namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 {
-    /// <summary>Общее состояние редакторных инструментов фильтра: кэш реестра, форматирование, применимость.</summary>
+    /// <summary>Результат проверки выражения в редакторе.</summary>
+    internal readonly struct FilterValidationResult
+    {
+        public FilterValidationResult(IReadOnlyList<FilterDiagnostic> diagnostics, bool isApplicable)
+        {
+            Diagnostics = diagnostics;
+            IsApplicable = isApplicable;
+        }
+
+        public IReadOnlyList<FilterDiagnostic> Diagnostics { get; }
+
+        /// <summary>Для привязанного контекста: выражение вообще применимо к нему.</summary>
+        public bool IsApplicable { get; }
+
+        public bool HasErrors
+        {
+            get
+            {
+                for (int i = 0; i < Diagnostics.Count; i += 1)
+                {
+                    if (Diagnostics[i].IsError)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+    }
+
+    /// <summary>Общее состояние редакторных инструментов фильтра: реестр, проверка, примеры.</summary>
     internal static class FilterEditorUtility
     {
         private static FilterRegistry? _registry;
@@ -47,6 +77,121 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 builder.Append(diagnostic.Message);
             }
             return builder.ToString();
+        }
+
+        /// <summary>
+        /// Проверяет выражение: при известном контексте — с привязкой к нему,
+        /// иначе только синтаксис, имена и типы.
+        /// </summary>
+        public static FilterValidationResult ValidateForContext(
+            string expression,
+            Type? contextType,
+            FilterRegistry registry)
+        {
+            if ((contextType == null) || !typeof(IFilterContext).IsAssignableFrom(contextType))
+            {
+                return new FilterValidationResult(FilterCompiler.Validate(expression, registry), true);
+            }
+
+            try
+            {
+                MethodInfo? compile = typeof(FilterCompiler).GetMethod(
+                    nameof(FilterCompiler.Compile),
+                    BindingFlags.Public | BindingFlags.Static);
+                object? program = compile?.MakeGenericMethod(contextType)
+                    .Invoke(null, new object?[] { expression, registry, null });
+                if (program == null)
+                {
+                    return new FilterValidationResult(FilterCompiler.Validate(expression, registry), true);
+                }
+
+                Type programType = program.GetType();
+                bool hasErrors = (bool)(programType.GetProperty("HasErrors")?.GetValue(program) ?? true);
+                bool isApplicable = (bool)(programType.GetProperty("IsApplicable")?.GetValue(program) ?? true);
+                if (hasErrors)
+                {
+                    var diagnostics = programType.GetProperty("Diagnostics")?.GetValue(program)
+                        as IReadOnlyList<FilterDiagnostic>;
+                    return new FilterValidationResult(diagnostics ?? Array.Empty<FilterDiagnostic>(), isApplicable);
+                }
+                return new FilterValidationResult(Array.Empty<FilterDiagnostic>(), isApplicable);
+            }
+            catch (Exception exception)
+            {
+                Debug.LogWarning($"Фильтры: не удалось проверить выражение под {contextType.Name}: {exception.Message}");
+                return new FilterValidationResult(FilterCompiler.Validate(expression, registry), true);
+            }
+        }
+
+        /// <summary>
+        /// Готовые примеры под текущий реестр и контекст: одиночные вызовы, комбинация через all,
+        /// вызов со значением. Нужны, чтобы понять язык без чтения README.
+        /// </summary>
+        public static IReadOnlyList<string> SuggestExamples(FilterRegistry registry, Type? contextType, int limit = 6)
+        {
+            var zeroArgumentBools = new List<FilterMethodInfo>();
+            var zeroArgumentValues = new List<FilterMethodInfo>();
+            var oneArgument = new List<FilterMethodInfo>();
+
+            IReadOnlyList<FilterMethodInfo> methods = registry.Methods;
+            for (int i = 0; i < methods.Count; i += 1)
+            {
+                FilterMethodInfo method = methods[i];
+                if (!IsApplicableTo(method, contextType))
+                {
+                    continue;
+                }
+                if (method.ArgumentCount == 0)
+                {
+                    if (method.ReturnType == typeof(bool))
+                    {
+                        zeroArgumentBools.Add(method);
+                    }
+                    else
+                    {
+                        zeroArgumentValues.Add(method);
+                    }
+                }
+                else if (method.ArgumentCount == 1)
+                {
+                    oneArgument.Add(method);
+                }
+            }
+
+            var examples = new List<string>();
+            for (int i = 0; (i < zeroArgumentBools.Count) && (examples.Count < limit); i += 1)
+            {
+                examples.Add($"{zeroArgumentBools[i].Name}()");
+            }
+            if ((zeroArgumentBools.Count >= 2) && (examples.Count < limit))
+            {
+                examples.Add($"all({zeroArgumentBools[0].Name}(), {zeroArgumentBools[1].Name}())");
+            }
+            if ((zeroArgumentBools.Count >= 2) && (examples.Count < limit))
+            {
+                examples.Add($"any({zeroArgumentBools[0].Name}(), {zeroArgumentBools[1].Name}())");
+            }
+            for (int i = 0; (i < oneArgument.Count) && (examples.Count < limit); i += 1)
+            {
+                FilterMethodInfo method = oneArgument[i];
+                string argument = method.ParameterTypes[0] == typeof(string) ? "\"text\"" : "1";
+                examples.Add($"{method.Name}({argument})");
+            }
+            if ((zeroArgumentValues.Count >= 1) && (oneArgument.Count >= 1) && (examples.Count < limit))
+            {
+                FilterMethodInfo value = zeroArgumentValues[0];
+                for (int i = 0; i < oneArgument.Count; i += 1)
+                {
+                    FilterMethodInfo method = oneArgument[i];
+                    if (method.ParameterTypes[0] != value.ReturnType)
+                    {
+                        continue;
+                    }
+                    examples.Add($"{method.Name}({value.Name}())");
+                    break;
+                }
+            }
+            return examples;
         }
 
         /// <summary>
@@ -130,6 +275,17 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 return "ошибка";
             }
             return isApplicable ? "применимо" : "не применимо";
+        }
+
+        private static bool IsApplicableTo(FilterMethodInfo method, Type? contextType)
+        {
+            if (contextType == null)
+            {
+                return true;
+            }
+            return (method.ContextType == null)
+                || (method.ContextType == contextType)
+                || (method.ContextType == typeof(IFilterContext));
         }
 
         private static FilterRegistry CreateRegistry()
