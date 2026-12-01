@@ -7,14 +7,16 @@ using UnityEngine;
 namespace PostEnot.Toolkits.EventManagement
 {
     /// <summary>
-    /// Типизированная ссылка на событие <typeparamref name="TEvent"/>: подписка без полезной нагрузки
-    /// и подписка с ней. Экземпляр создаётся редакторным пикером для <see cref="TypedEvent"/>,
+    /// Типизированная ссылка на событие <typeparamref name="TEvent"/>: подписка без полезной нагрузки,
+    /// подписка с ней и подписка с контекстом (тип + полезная нагрузка).
+    /// Экземпляр создаётся редакторным пикером для <see cref="TypedEvent"/>,
     /// но может использоваться и напрямую из кода.
     /// </summary>
     [Serializable]
-    public sealed class TypedEvent<TEvent> : ITypedEvent
+    public sealed class TypedEvent<TEvent> : ITypedEvent, ITypedEventContext
     {
         [NonSerialized] private List<Registration>? _registrations;
+        [NonSerialized] private List<ContextRegistration>? _contextRegistrations;
 
         /// <inheritdoc />
         public Type EventType => typeof(TEvent);
@@ -45,6 +47,25 @@ namespace PostEnot.Toolkits.EventManagement
             }
             eventBus.Register<TEvent>(callback);
             Add(eventBus, callback);
+        }
+
+        /// <summary>
+        /// Подписывает обратный вызов с типом и полезной нагрузкой события.
+        /// Адаптер создаётся здесь, поэтому вызывать <see cref="Unregister(IEventBus, EventContextCallback)"/>
+        /// нужно с тем же экземпляром делегата.
+        /// </summary>
+        public void Register(IEventBus eventBus, EventContextCallback callback)
+        {
+            ValidateArguments(eventBus, callback);
+            if (IndexOfContext(eventBus, callback) >= 0)
+            {
+                return;
+            }
+
+            EventCallback<TEvent> adapter = context => callback(typeof(TEvent), context);
+            eventBus.Register<TEvent>(adapter);
+            _contextRegistrations ??= new List<ContextRegistration>();
+            _contextRegistrations.Add(new ContextRegistration(eventBus, callback, adapter));
         }
 
         /// <summary>
@@ -85,6 +106,26 @@ namespace PostEnot.Toolkits.EventManagement
             return removed;
         }
 
+        /// <summary>
+        /// Отменяет регистрацию обратного вызова с типом и полезной нагрузкой события.
+        /// </summary>
+        /// <returns>
+        /// <see langword="true"/>, если регистрация была найдена и снята; иначе <see langword="false"/>.
+        /// </returns>
+        public bool Unregister(IEventBus eventBus, EventContextCallback callback)
+        {
+            ValidateArguments(eventBus, callback);
+            int index = IndexOfContext(eventBus, callback);
+            if (index < 0)
+            {
+                return false;
+            }
+            EventCallback<TEvent> adapter = _contextRegistrations![index].Adapter;
+            bool removed = eventBus.Unregister<TEvent>(adapter);
+            _contextRegistrations.RemoveAt(index);
+            return removed;
+        }
+
         private static void ValidateArguments(IEventBus eventBus, Delegate callback)
         {
             if (eventBus == null)
@@ -114,6 +155,23 @@ namespace PostEnot.Toolkits.EventManagement
             return -1;
         }
 
+        private int IndexOfContext(IEventBus eventBus, EventContextCallback callback)
+        {
+            if (_contextRegistrations == null)
+            {
+                return -1;
+            }
+            for (int i = 0; i < _contextRegistrations.Count; i += 1)
+            {
+                ContextRegistration registration = _contextRegistrations[i];
+                if (ReferenceEquals(registration.EventBus, eventBus) && registration.Callback.Equals(callback))
+                {
+                    return i;
+                }
+            }
+            return -1;
+        }
+
         private void Add(IEventBus eventBus, Delegate callback)
         {
             _registrations ??= new List<Registration>();
@@ -131,6 +189,25 @@ namespace PostEnot.Toolkits.EventManagement
             public IEventBus EventBus { get; }
 
             public Delegate Callback { get; }
+        }
+
+        private readonly struct ContextRegistration
+        {
+            public ContextRegistration(
+                IEventBus eventBus,
+                EventContextCallback callback,
+                EventCallback<TEvent> adapter)
+            {
+                EventBus = eventBus;
+                Callback = callback;
+                Adapter = adapter;
+            }
+
+            public IEventBus EventBus { get; }
+
+            public EventContextCallback Callback { get; }
+
+            public EventCallback<TEvent> Adapter { get; }
         }
     }
 }

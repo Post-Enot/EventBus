@@ -265,6 +265,8 @@ onPlayerDied.Register(eventBus, context => { /* context — PlayerDiedEvent */ }
 
 Один экземпляр `TypedEvent<TEvent>` допускает несколько подписчиков; `Unregister` снимает ровно переданный колбэк. `TypedEvent` (без generic) — инспекторная обёртка: внутри `[SerializeReference] ITypedEvent`, редакторный пикер создаёт `TypedEvent<TEvent>`.
 
+С версии `0.3.0` ссылка умеет подписку с контекстом: `Register(eventBus, EventContextCallback callback)` передаёт `(Type eventType, object? payload)`, а свойства `EventType` и `SupportsContext` позволяют проверить выбор. На этом построен язык фильтров — см. «Фильтрация событий».
+
 ### `TypedEventRedirector` и `TypedEventRedirector<TEvent>`
 
 Если событие нужно перенаправить в `UnityEvent` (вызов методов из инспектора), используйте `TypedEventRedirector`:
@@ -286,6 +288,95 @@ private void OnDisable() => onPlayerDied.Unregister(eventBus);
 - `TypedEvent` теперь — ссылка на событие с C#-колбэком (`ITypedEvent` + `TypedEvent<TEvent>`).
 - Прежний `TypedEvent` (пикер + `UnityEvent`) переименован в `TypedEventRedirector`; прежний `TypedEvent<TEvent>` — в `TypedEventRedirector<TEvent>`; `ITypedEvent` — в `ITypedEventRedirector`.
 - Сериализованные ссылки не мигрируют автоматически: managed reference хранит имя типа. Старые поля `TypedEvent`/`TypedEvent<TEvent>` нужно переназначить на `TypedEventRedirector`/`TypedEventRedirector<TEvent>` и заново выбрать события в инспекторе.
+
+## Фильтрация событий
+
+Язык предикатов для событий: вместо отдельного события на каждый случай (`BookTaken`, `MugTaken`, …) достаточно одного события с полезной нагрузкой и выражения в инспекторе.
+
+### Быстрый старт
+
+1. Объявите функцию — обычный статический метод с атрибутом:
+
+```csharp
+public static class ItemFilters
+{
+    [FilterFunction("is_item", Category = "Items", Description = "Событие произошло с предметом")]
+    public static bool IsItem(in FilterContext context) => context.TryGetPayload<ItemTaken>(out _);
+
+    [FilterFunction("is_book", Category = "Items")]
+    public static bool IsBook(in FilterContext context)
+        => context.TryGetPayload<ItemTaken>(out ItemTaken taken) && taken.Item is Book;
+}
+```
+
+2. Соберите реестр и рантайм — один раз на игру:
+
+```csharp
+var registry = new FilterRegistry();
+registry.Scan(typeof(ItemFilters).Assembly);          // методы с [FilterFunction]
+registry.AddEventTypes(typeof(ItemFilters).Assembly); // типы с [TypedEvent] — для event_is
+
+var runtime = new FilterRuntime(registry, eventBus, scope: worldState, logger: logger);
+runtime.AddTap<ItemTaken>();
+runtime.EventReceived += context =>
+{
+    if (runtime.Evaluate("all(is_item(event), is_book(event))", context)) { /* ... */ }
+};
+```
+
+3. В инспекторе — поле `FilterExpression`: тот же текст, с проверкой ошибок прямо под полем.
+
+### Грамматика
+
+| Приоритет | Оператор | Смысл |
+|---|---|---|
+| 1 | `\|\|` | или |
+| 2 | `&&` | и |
+| 3 | `==`, `!=` | равенство |
+| 4 | `<`, `<=`, `>`, `>=` | порядок (только числа) |
+| 5 | `!` | отрицание |
+
+Литералы: `true`, `false`, целые и дробные числа, строки в одинарных или двойных кавычках (экранирование `\\`, `\'`, `\"`, `\n`, `\t`). `event` — маркер первого аргумента функции: его можно передать явно (`is_book(event)`) или опустить (`is_book()`), контекст подставляется и так.
+
+### Встроенные функции
+
+| Функция | Смысл |
+|---|---|
+| `all(a, b, …)` | истина, когда истинны все аргументы; `all()` — истина |
+| `any(a, b, …)` | истина, если истинен хотя бы один; `any()` — ложь |
+| `none(a, b, …)` | истина, когда ни один не истинен |
+| `not(a)` | отрицание |
+| `event_is('Имя')` | тип события совпал; имя — меню-имя (`Gameplay/ItemTaken`), короткое или полное |
+| `event_name()` | короткое имя текущего события (строка, для сравнений) |
+
+### Правила функций проекта
+
+- `public static`, возврат `bool`, первый параметр — `in FilterContext` (передаётся автоматически);
+- дальше — `bool`, `int`, `long`, `float`, `double`, `string`, `enum`;
+- имя — `snake_case` от имени метода (`IsBook` → `is_book`); точное C#-имя и `Aliases` тоже принимаются;
+- функция должна быть чистой: не менять состояние и не отправлять события — она вызывается внутри обработки события шины;
+- исключение внутри функции логируется один раз, функция помечается сломанной и возвращает ложь.
+
+### Ограничения
+
+- `FilterRuntime`/`EventTap` — главный поток; `Dispose` не вызывайте изнутри обработчика.
+- `AddTap(Type)` и `AddTapsFromAssembly(Assembly)` используют рефлексию: это путь для Mono/JIT и редактора. Для IL2CPP используйте `AddTap<TEvent>()` или `TypedEvent` из инспектора.
+- Лимиты парсера: 256 узлов, 16 уровней вложенности, 16 аргументов, 256 лексем — защита от «случайного» гиганта в поле.
+- Ошибка в выражении не бросается: программа становится невалидной, всегда возвращает ложь, а текст ошибки читается из `FilterProgram.Diagnostics`.
+
+### Инструменты редактора
+
+- `Tools/PostEnot/Event Filters` — список функций (с категориями и подписями), проверка выражения и последние события, если рантайм подключён через `FilterConsoleWindow.Attach`.
+- Поле `FilterExpression` проверяет синтаксис и типы на лету и предупреждает, если выражение использует событие (в условиях без события оно всегда даст ложь).
+
+### Миграция 0.3.0
+
+Обратная совместимость полная — версия только добавляет:
+
+- `EventContextCallback`, `ITypedEventContext`;
+- `TypedEvent.EventType`, `TypedEvent.SupportsContext`, `TypedEvent.Register(IEventBus, EventContextCallback)` и парный `Unregister`;
+- пространство имён `PostEnot.Toolkits.EventManagement.Filtering` (реестр, компилятор, рантайм, `FilterExpression`);
+- `TypedEvent<TEvent>` реализует `ITypedEventContext`, старые подписки `EventCallback`/`EventCallback<TEvent>` не изменились.
 
 ## Интеграция с системой ввода Unity Input System
 
