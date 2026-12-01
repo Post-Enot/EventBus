@@ -6,126 +6,78 @@ using NUnit.Framework;
 
 namespace PostEnot.EventBus.Editor.Tests
 {
-    /// <summary>Вычисление: встроенные функции, аргументы из payload, состояние мира, исключения.</summary>
+    /// <summary>Вычисление: payload, состояние мира, литералы, исключения, аллокации.</summary>
     [TestFixture]
     public class FilterExecutionTests
     {
-        private static string Messages(FilterProgram program)
+        private static string Messages(FilterProgram<TestContext> program)
             => string.Join(" | ", program.Diagnostics.Select(diagnostic => diagnostic.Message));
 
         [Test]
-        public void AlwaysTrue_ReturnsTrue()
+        public void ValueIs_ComparesPayload()
         {
-            Assert.That(FilterTestHost.Pass("always_true()", FilterContext.None), Is.True);
-        }
-
-        [Test]
-        public void AlwaysFalse_ReturnsFalse()
-        {
-            Assert.That(FilterTestHost.Pass("always_false()", FilterContext.None), Is.False);
-        }
-
-        [Test]
-        public void All_Empty_ReturnsTrue()
-        {
-            Assert.That(FilterTestHost.Pass("all()", FilterContext.None), Is.True);
-        }
-
-        [Test]
-        public void Any_Empty_ReturnsFalse()
-        {
-            Assert.That(FilterTestHost.Pass("any()", FilterContext.None), Is.False);
-        }
-
-        [Test]
-        public void None_Empty_ReturnsTrue()
-        {
-            Assert.That(FilterTestHost.Pass("none()", FilterContext.None), Is.True);
-        }
-
-        [Test]
-        public void All_Any_None_HaveExpectedSemantics()
-        {
-            Assert.That(FilterTestHost.Pass("all(always_true(), always_true())", FilterContext.None), Is.True);
-            Assert.That(FilterTestHost.Pass("all(always_true(), always_false())", FilterContext.None), Is.False);
-            Assert.That(FilterTestHost.Pass("any(always_false(), always_true())", FilterContext.None), Is.True);
-            Assert.That(FilterTestHost.Pass("any(always_false(), always_false())", FilterContext.None), Is.False);
-            Assert.That(FilterTestHost.Pass("none(always_false(), always_false())", FilterContext.None), Is.True);
-            Assert.That(FilterTestHost.Pass("none(always_false(), always_true())", FilterContext.None), Is.False);
-        }
-
-        [Test]
-        public void PayloadArgument_IsRead()
-        {
-            FilterProgram program = FilterTestHost.Compile("value_is(3)");
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("value_is(3)");
 
             Assert.That(program.IsValid, Is.True, Messages(program));
-            Assert.That(program.Evaluate(FilterTestHost.ForEvent(3)), Is.True);
-            Assert.That(program.Evaluate(FilterTestHost.ForEvent(4)), Is.False);
-            Assert.That(program.Evaluate(FilterContext.None), Is.False, "Без payload функция должна вернуть ложь.");
+            Assert.That(program.Evaluate(FilterTestHost.Context(3)), Is.True);
+            Assert.That(program.Evaluate(FilterTestHost.Context(4)), Is.False);
+        }
+
+        [Test]
+        public void WorldState_IsReadFromTypedContext()
+        {
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("all(day_is(2), tagged(\"x\"))");
+
+            Assert.That(program.IsValid, Is.True, Messages(program));
+            Assert.That(program.Evaluate(FilterTestHost.Context(1, day: 2, tag: "x")), Is.True);
+            Assert.That(program.Evaluate(FilterTestHost.Context(1, day: 2, tag: "y")), Is.False);
+            Assert.That(program.Evaluate(FilterTestHost.Context(1, day: 1, tag: "x")), Is.False);
+        }
+
+        [Test]
+        public void NumericLiterals_AreConverted()
+        {
+            Assert.That(FilterTestHost.Pass("long_is(123)", FilterTestHost.Context(1)), Is.True);
+            Assert.That(FilterTestHost.Pass("u_int_is(7u)", FilterTestHost.Context(1)), Is.True);
+            Assert.That(FilterTestHost.Pass("u_long_is(9ul)", FilterTestHost.Context(1)), Is.True);
+            Assert.That(FilterTestHost.Pass("float_is(1.5f)", FilterTestHost.Context(1)), Is.True);
+            Assert.That(FilterTestHost.Pass("double_is(1.5)", FilterTestHost.Context(1)), Is.True);
+            Assert.That(FilterTestHost.Pass("value_is(0x10)", FilterTestHost.Context(16)), Is.True);
+            Assert.That(FilterTestHost.Pass("value_is(0b1010)", FilterTestHost.Context(10)), Is.True);
+            Assert.That(FilterTestHost.Pass("value_is(1_000)", FilterTestHost.Context(1000)), Is.True);
+            Assert.That(FilterTestHost.Pass("value_is(-5)", FilterTestHost.Context(-5)), Is.True);
+            Assert.That(FilterTestHost.Pass("long_is(-1L)", FilterTestHost.Context(1)), Is.False);
+        }
+
+        [Test]
+        public void TextAndCharLiterals_AreConverted()
+        {
+            Assert.That(FilterTestHost.Pass("text_is(\"hello\")", FilterTestHost.Context(1)), Is.True);
+            Assert.That(FilterTestHost.Pass("char_is('A')", FilterTestHost.Context(1)), Is.True);
+            Assert.That(FilterTestHost.Pass("char_is('\\u0041')", FilterTestHost.Context(1)), Is.True);
+            Assert.That(FilterTestHost.Pass("text_is(\"h\\u0065llo\")", FilterTestHost.Context(1)), Is.True);
         }
 
         [Test]
         public void ComposedFilter_Works()
         {
-            FilterProgram program = FilterTestHost.Compile("all(value_is(3), day_is(1))");
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>(
+                "all(value_is(3), day_is(1), not(always_false()))");
 
             Assert.That(program.IsValid, Is.True, Messages(program));
-            Assert.That(program.Evaluate(FilterTestHost.ForEvent(3)), Is.True);
-            Assert.That(program.Evaluate(FilterTestHost.ForEvent(4)), Is.False);
-        }
-
-        [Test]
-        public void Scope_IsReadInPullMode()
-        {
-            FilterProgram program = FilterTestHost.Compile("all(day_is(2), tagged('x'))");
-
-            Assert.That(program.IsValid, Is.True, Messages(program));
-            Assert.That(program.Evaluate(FilterTestHost.ForScope(2, "x")), Is.True);
-            Assert.That(program.Evaluate(FilterTestHost.ForScope(2, "y")), Is.False);
-            Assert.That(program.Evaluate(FilterTestHost.ForScope(1, "x")), Is.False);
-        }
-
-        [Test]
-        public void EventIs_MatchesMenuName()
-        {
-            FilterProgram program = FilterTestHost.Compile("event_is('Test/Event')");
-
-            Assert.That(program.IsValid, Is.True, Messages(program));
-            Assert.That(program.Evaluate(FilterTestHost.ForEvent(1)), Is.True);
-            Assert.That(
-                program.Evaluate(FilterContext.FromEvent(typeof(OtherTestEvent), new OtherTestEvent("x"))),
-                Is.False);
-            Assert.That(program.Evaluate(FilterContext.None), Is.False);
-        }
-
-        [Test]
-        public void EventIs_MatchesShortTypeName()
-        {
-            FilterProgram program = FilterTestHost.Compile("event_is('TestEvent')");
-
-            Assert.That(program.IsValid, Is.True, Messages(program));
-            Assert.That(program.Evaluate(FilterTestHost.ForEvent(1)), Is.True);
-        }
-
-        [Test]
-        public void EventName_ComparesWithString()
-        {
-            FilterProgram program = FilterTestHost.Compile("event_name() == 'TestEvent'");
-
-            Assert.That(program.IsValid, Is.True, Messages(program));
-            Assert.That(program.Evaluate(FilterTestHost.ForEvent(1)), Is.True);
+            Assert.That(program.Evaluate(FilterTestHost.Context(3, day: 1)), Is.True);
+            Assert.That(program.Evaluate(FilterTestHost.Context(4, day: 1)), Is.False);
         }
 
         [Test]
         public void ThrowingFunction_ReturnsFalseAndLogsOnce()
         {
             var logger = new TestLogger();
-            FilterProgram program = FilterTestHost.Compile("throws()", logger);
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("throws()", logger);
 
             Assert.That(program.IsValid, Is.True, Messages(program));
-            Assert.That(program.Evaluate(FilterContext.None), Is.False);
-            Assert.That(program.Evaluate(FilterContext.None), Is.False);
+            Assert.That(program.Evaluate(FilterTestHost.Context(1)), Is.False);
+            Assert.That(program.Evaluate(FilterTestHost.Context(1)), Is.False);
             Assert.That(logger.Count, Is.EqualTo(1), "Исключение логируется один раз, функция помечается сломанной.");
             Assert.That(logger.Last, Is.TypeOf<System.InvalidOperationException>());
         }
@@ -133,22 +85,21 @@ namespace PostEnot.EventBus.Editor.Tests
         [Test]
         public void InvalidProgram_ReturnsFalse()
         {
-            FilterProgram program = FilterTestHost.Compile("value_is('text')");
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("value_is(\"text\")");
 
             Assert.That(program.IsValid, Is.False);
-            Assert.That(program.Evaluate(FilterTestHost.ForEvent(1)), Is.False);
+            Assert.That(program.Evaluate(FilterTestHost.Context(1)), Is.False);
         }
 
         [Test]
-        public void LongExpression_IsEvaluatedWithoutAllocationsPerCall()
+        public void TypedContext_EvaluatesWithoutAllocations()
         {
-            FilterProgram program = FilterTestHost.Compile(
-                "all(always_true(), always_true(), always_true(), always_true(), always_true(), always_true())");
-            FilterContext context = FilterTestHost.ForEvent(1);
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>(
+                "all(always_true(), value_is(3), not(always_false()))");
+            TestContext context = FilterTestHost.Context(3);
 
             Assert.That(program.IsValid, Is.True, Messages(program));
 
-            // Прогрев: первый вызов может инициализировать статические поля.
             _ = program.Evaluate(context);
             long before = System.GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < 1000; i += 1)
@@ -158,6 +109,15 @@ namespace PostEnot.EventBus.Editor.Tests
             long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
 
             Assert.That(allocated, Is.LessThan(1024), $"Вычисление аллоцирует {allocated} байт на 1000 вызовов.");
+        }
+
+        [Test]
+        public void InterfaceFunction_IsAlsoEvaluated()
+        {
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("interface_based()");
+
+            Assert.That(program.IsValid, Is.True, Messages(program));
+            Assert.That(program.Evaluate(FilterTestHost.Context(1)), Is.True);
         }
     }
 }

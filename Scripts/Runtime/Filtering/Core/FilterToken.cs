@@ -7,25 +7,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     {
         End,
         Identifier,
-        Number,
-        String,
-        True,
-        False,
+        Literal,
         LeftParen,
         RightParen,
-        Comma,
-        Not,
-        And,
-        Or,
-        Equal,
-        NotEqual,
-        Less,
-        LessOrEqual,
-        Greater,
-        GreaterOrEqual
+        Comma
     }
 
-    /// <summary>Лексема выражения: вид, текст и место в исходной строке.</summary>
+    /// <summary>Лексема выражения: вид, текст, место в строке и разобранный литерал.</summary>
     internal readonly struct FilterToken
     {
         public FilterToken(
@@ -33,15 +21,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             string text,
             int start,
             int length,
-            double number = 0.0,
-            bool isInteger = false)
+            FilterLiteral literal = default)
         {
             Kind = kind;
             Text = text;
             Start = start;
             Length = length;
-            Number = number;
-            IsInteger = isInteger;
+            Literal = literal;
         }
 
         public FilterTokenKind Kind { get; }
@@ -52,15 +38,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
         public int Length { get; }
 
-        public double Number { get; }
-
-        public bool IsInteger { get; }
+        public FilterLiteral Literal { get; }
 
         public static FilterToken Create(FilterTokenKind kind, string text, int start, int length)
             => new(kind, text, start, length);
 
-        public static FilterToken CreateNumber(string text, int start, int length, double number, bool isInteger)
-            => new(FilterTokenKind.Number, text, start, length, number, isInteger);
+        public static FilterToken CreateLiteral(string text, int start, int length, FilterLiteral literal)
+            => new(FilterTokenKind.Literal, text, start, length, literal);
 
         public override string ToString() => $"{Kind} '{Text}' @{Start}";
     }

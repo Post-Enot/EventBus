@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 {
     /// <summary>
-    /// Поле выражения фильтра: многострочный ввод, живая проверка синтаксиса и типов,
+    /// Поле выражения фильтра: многострочный ввод, проверка синтаксиса, арности и литералов,
     /// кнопка перехода в консоль фильтров.
     /// </summary>
     [CustomPropertyDrawer(typeof(FilterExpression))]
@@ -33,11 +33,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             };
 
             var actions = new VisualElement { style = { flexDirection = FlexDirection.Row } };
-            var consoleButton = new Button(() => FilterEditorUtility.OpenConsole(textProperty.stringValue))
+            actions.Add(new Button(() => FilterEditorUtility.OpenConsole(textProperty.stringValue))
             {
                 text = "Консоль фильтров"
-            };
-            actions.Add(consoleButton);
+            });
 
             field.RegisterValueChangedCallback(changeEvent =>
             {
@@ -60,22 +59,21 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                     return;
                 }
 
-                FilterProgram program = FilterCompiler.Compile(expression, FilterEditorUtility.Registry);
-                if (program.IsValid)
+                var diagnostics = FilterCompiler.Validate(expression, FilterEditorUtility.Registry);
+                bool hasErrors = false;
+                for (int i = 0; i < diagnostics.Count; i += 1)
                 {
-                    if (program.RequiresEvent)
-                    {
-                        status.messageType = HelpBoxMessageType.Info;
-                        status.text = "Выражение использует событие: в условиях без события оно всегда даст ложь.";
-                        status.style.display = DisplayStyle.Flex;
-                        return;
-                    }
+                    hasErrors |= diagnostics[i].IsError;
+                }
+
+                if (!hasErrors)
+                {
                     status.style.display = DisplayStyle.None;
                     return;
                 }
 
                 status.messageType = HelpBoxMessageType.Error;
-                status.text = FilterEditorUtility.FormatDiagnostics(program.Diagnostics);
+                status.text = FilterEditorUtility.FormatDiagnostics(diagnostics);
                 status.style.display = DisplayStyle.Flex;
             }
         }

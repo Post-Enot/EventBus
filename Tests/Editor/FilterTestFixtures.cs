@@ -6,7 +6,7 @@ using PostEnot.Toolkits.EventManagement.Filtering;
 
 namespace PostEnot.EventBus.Editor.Tests
 {
-    /// <summary>Событие для проверки подстановки аргументов из payload.</summary>
+    /// <summary>Событие с числовым payload.</summary>
     [TypedEvent(MenuName = "Test/Event")]
     public readonly struct TestEvent
     {
@@ -15,7 +15,7 @@ namespace PostEnot.EventBus.Editor.Tests
         public readonly int Value { get; }
     }
 
-    /// <summary>Второе событие: нужно, чтобы проверять «не тот тип» в event_is.</summary>
+    /// <summary>Второе событие: другой контекст, чтобы проверять применимость.</summary>
     [TypedEvent(MenuName = "Test/OtherEvent")]
     public readonly struct OtherTestEvent
     {
@@ -24,12 +24,38 @@ namespace PostEnot.EventBus.Editor.Tests
         public readonly string Name { get; }
     }
 
-    /// <summary>Корень состояния проекта-потребителя для pull-режима.</summary>
-    public sealed class TestScope
+    /// <summary>Состояние мира для контекста.</summary>
+    public sealed class TestWorld
     {
         public int Day { get; set; }
 
         public string? Tag { get; set; }
+    }
+
+    /// <summary>Собственный контекст проекта: payload и мир типизированы, боксинга нет.</summary>
+    public readonly struct TestContext : IFilterContext
+    {
+        public TestContext(TestEvent payload, TestWorld world)
+        {
+            Payload = payload;
+            World = world;
+        }
+
+        public TestEvent Payload { get; }
+
+        public TestWorld World { get; }
+
+        public Type? EventType => typeof(TestEvent);
+    }
+
+    /// <summary>Второй контекст — под другое событие.</summary>
+    public readonly struct OtherContext : IFilterContext
+    {
+        public OtherContext(OtherTestEvent payload) => Payload = payload;
+
+        public OtherTestEvent Payload { get; }
+
+        public Type? EventType => typeof(OtherTestEvent);
     }
 
     /// <summary>Логгер-шпион: считает исключения, которые поймал фильтр.</summary>
@@ -50,76 +76,107 @@ namespace PostEnot.EventBus.Editor.Tests
     public static class TestFilters
     {
         [FilterFunction(Description = "Всегда истина")]
-        public static bool AlwaysTrue(in FilterContext context) => true;
+        public static bool AlwaysTrue(in TestContext context) => true;
 
         [FilterFunction]
-        public static bool AlwaysFalse(in FilterContext context) => false;
+        public static bool AlwaysFalse(in TestContext context) => false;
 
         [FilterFunction]
-        public static bool ValueIs(in FilterContext context, int value)
-            => context.TryGetPayload<TestEvent>(out TestEvent @event) && (@event.Value == value);
+        public static bool ValueIs(in TestContext context, int value) => context.Payload.Value == value;
 
         [FilterFunction]
-        public static bool NameIs(in FilterContext context, string name)
-            => context.TryGetPayload<OtherTestEvent>(out OtherTestEvent @event)
-            && string.Equals(@event.Name, name, StringComparison.Ordinal);
+        public static bool LongIs(in TestContext context, long value) => value == 123L;
+
+        [FilterFunction]
+        public static bool UIntIs(in TestContext context, uint value) => value == 7u;
+
+        [FilterFunction]
+        public static bool ULongIs(in TestContext context, ulong value) => value == 9ul;
+
+        [FilterFunction]
+        public static bool FloatIs(in TestContext context, float value) => value > 0.5f;
+
+        [FilterFunction]
+        public static bool DoubleIs(in TestContext context, double value) => value > 0.5;
+
+        [FilterFunction]
+        public static bool TextIs(in TestContext context, string text) => text == "hello";
+
+        [FilterFunction]
+        public static bool CharIs(in TestContext context, char symbol) => symbol == 'A';
 
         [FilterFunction("day_is")]
-        public static bool DayIs(in FilterContext context, int day)
-            => context.TryGetScope<TestScope>(out TestScope scope) && (scope.Day == day);
+        public static bool DayIs(in TestContext context, int day) => context.World.Day == day;
 
         [FilterFunction(Aliases = new[] { "tagged" })]
-        public static bool HasTag(in FilterContext context, string tag)
-            => context.TryGetScope<TestScope>(out TestScope scope)
-            && string.Equals(scope.Tag, tag, StringComparison.Ordinal);
+        public static bool HasTag(in TestContext context, string tag)
+            => string.Equals(context.World.Tag, tag, StringComparison.Ordinal);
 
         [FilterFunction]
-        public static bool Throws(in FilterContext context)
-            => throw new InvalidOperationException("boom");
+        public static bool InterfaceBased(in IFilterContext context) => context.EventType == typeof(TestEvent);
 
         [FilterFunction]
-        public static bool WithOptionalContext(in FilterContext context) => true;
+        public static bool Universal() => true;
 
         [FilterFunction]
-        private static bool PrivateFunction(in FilterContext context) => true;
+        public static bool Throws(in TestContext context) => throw new InvalidOperationException("boom");
 
         [FilterFunction]
-        public static int WrongReturnType(in FilterContext context) => 0;
+        public static bool OtherOnly(in OtherContext context) => true;
 
         [FilterFunction]
-        public static bool NoContext() => true;
+        private static bool PrivateFunction(in TestContext context) => true;
 
         [FilterFunction]
-        public static bool Generic<T>(in FilterContext context) => true;
+        public static int WrongReturnType(in TestContext context) => 0;
 
         [FilterFunction]
-        public static bool RefParameter(in FilterContext context, ref int value) => value > 0;
+        public static bool Generic<T>(in TestContext context) => true;
+
+        [FilterFunction]
+        public static bool RefParameter(in TestContext context, ref int value) => value > 0;
+
+        [FilterFunction]
+        public static bool EnumParameter(in TestContext context, DayOfWeek day) => day == DayOfWeek.Monday;
 
         [FilterFunction("dup")]
-        public static bool DuplicateFirst(in FilterContext context) => true;
+        public static bool DuplicateFirst(in TestContext context) => true;
 
         [FilterFunction("dup")]
-        public static bool DuplicateSecond(in FilterContext context) => true;
+        public static bool DuplicateSecond(in TestContext context) => true;
     }
 
-    /// <summary>Общий стенд: реестр с функциями тестовой сборки и известными событиями.</summary>
+    /// <summary>Функции под готовый контекст пакета — для тестов каналов и рантайма.</summary>
+    public static class EventContextFilters
+    {
+        [FilterFunction]
+        public static bool EventValueIs(in EventContext<TestEvent> context, int value)
+            => context.Payload.Value == value;
+
+        [FilterFunction]
+        public static bool EventAlwaysTrue(in EventContext<TestEvent> context) => true;
+
+        [FilterFunction]
+        public static bool EventDayIs(in EventContext<TestEvent> context, int day)
+            => context.TryGetScope<TestWorld>(out TestWorld world) && (world.Day == day);
+    }
+
+    /// <summary>Общий стенд: реестр с функциями тестовой сборки.</summary>
     internal static class FilterTestHost
     {
         private static FilterRegistry? _registry;
 
         public static FilterRegistry Registry => _registry ??= CreateRegistry();
 
-        public static FilterProgram Compile(string source) => FilterCompiler.Compile(source, Registry);
+        public static FilterProgram<TContext> Compile<TContext>(string source, ILogger? logger = null)
+            where TContext : IFilterContext
+            => FilterCompiler.Compile<TContext>(source, Registry, logger);
 
-        public static FilterProgram Compile(string source, ILogger? logger) => FilterCompiler.Compile(source, Registry, logger);
+        public static TestContext Context(int value, int day = 1, string? tag = null)
+            => new(new TestEvent(value), new TestWorld { Day = day, Tag = tag });
 
-        public static bool Pass(string source, FilterContext context) => Compile(source).Evaluate(context);
-
-        public static FilterContext ForEvent(int value)
-            => FilterContext.FromEvent(typeof(TestEvent), new TestEvent(value), new TestScope { Day = 1 });
-
-        public static FilterContext ForScope(int day, string? tag = null)
-            => FilterContext.FromScope(new TestScope { Day = day, Tag = tag });
+        public static bool Pass(string source, in TestContext context)
+            => Compile<TestContext>(source).Evaluate(context);
 
         private static FilterRegistry CreateRegistry()
         {

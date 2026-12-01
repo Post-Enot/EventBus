@@ -21,7 +21,6 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         private readonly List<FilterDiagnostic> _scanDiagnostics = new();
         private readonly List<Type> _eventTypes = new();
         private readonly Dictionary<Type, string> _eventNames = new();
-        private readonly Dictionary<string, List<Type>> _eventsByName = new(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<Type> _registeredEvents = new();
 
         /// <summary>Все зарегистрированные функции.</summary>
@@ -30,7 +29,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         /// <summary>Проблемы, найденные при последнем сканировании сборок.</summary>
         public IReadOnlyList<FilterDiagnostic> ScanDiagnostics => _scanDiagnostics;
 
-        /// <summary>Известные типы событий (для <c>event_is</c> и редакторного окна).</summary>
+        /// <summary>Известные типы событий (для редакторного окна и сведений о применимости).</summary>
         public IReadOnlyList<Type> EventTypes => _eventTypes;
 
         /// <summary>Имена всех функций — для подсказок и редакторного окна.</summary>
@@ -131,6 +130,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         }
 
         /// <summary>Добавляет известные типы событий из сборки (все, помеченные <see cref="TypedEventAttribute"/>).</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="assembly"/> равен <see langword="null"/>.</exception>
         public void AddEventTypes(Assembly assembly)
         {
             if (assembly == null)
@@ -158,6 +158,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         /// <summary>Добавляет один тип события.</summary>
         /// <param name="type">Тип события.</param>
         /// <param name="menuName">Имя из <see cref="TypedEventAttribute.MenuName"/>; если пусто, берётся имя типа.</param>
+        /// <exception cref="ArgumentNullException"><paramref name="type"/> равен <see langword="null"/>.</exception>
         public void AddEventType(Type type, string? menuName = null)
         {
             if (type == null)
@@ -169,15 +170,8 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 return;
             }
 
-            string displayName = string.IsNullOrWhiteSpace(menuName) ? type.Name : menuName!;
             _eventTypes.Add(type);
-            _eventNames[type] = displayName;
-            RegisterEventName(displayName, type);
-            RegisterEventName(type.Name, type);
-            if (!string.IsNullOrEmpty(type.FullName))
-            {
-                RegisterEventName(type.FullName!, type);
-            }
+            _eventNames[type] = string.IsNullOrWhiteSpace(menuName) ? type.Name : menuName!;
         }
 
         /// <summary>Функции с указанным именем (без учёта регистра), возможно с разной арностью.</summary>
@@ -192,18 +186,6 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 : Array.Empty<FilterMethodInfo>();
         }
 
-        /// <summary>Типы событий с указанным именем (меню-имя, короткое или полное; без учёта регистра).</summary>
-        public IReadOnlyList<Type> GetEventTypes(string name)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                return Array.Empty<Type>();
-            }
-            return _eventsByName.TryGetValue(name, out List<Type>? list)
-                ? list
-                : Array.Empty<Type>();
-        }
-
         /// <summary>Отображаемое имя типа события.</summary>
         public string GetEventName(Type type)
         {
@@ -214,34 +196,18 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             return _eventNames.TryGetValue(type, out string? name) ? name : type.Name;
         }
 
-        private void RegisterEventName(string name, Type type)
-        {
-            if (string.IsNullOrEmpty(name))
-            {
-                return;
-            }
-            if (!_eventsByName.TryGetValue(name, out List<Type>? list))
-            {
-                list = new List<Type>();
-                _eventsByName.Add(name, list);
-            }
-            if (!list.Contains(type))
-            {
-                list.Add(type);
-            }
-        }
-
         private void AddMethod(FilterMethodInfo info, List<FilterDiagnostic> diagnostics)
         {
             IReadOnlyList<FilterMethodInfo> existing = GetMethods(info.Name);
             for (int i = 0; i < existing.Count; i += 1)
             {
-                if (existing[i].ArgumentCount == info.ArgumentCount)
+                if ((existing[i].ArgumentCount == info.ArgumentCount)
+                    && (existing[i].ContextType == info.ContextType))
                 {
                     diagnostics.Add(new FilterDiagnostic(
                         FilterSeverity.Error,
                         FilterDiagnosticCodes.DuplicateFunction,
-                        $"Функция '{info.Signature}' уже объявлена в {existing[i].DeclaringType.Name}.",
+                        $"Функция '{info.SignatureWithContext}' уже объявлена в {existing[i].DeclaringType.Name}.",
                         0,
                         0));
                     return;
@@ -302,32 +268,32 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             }
 
             ParameterInfo[] parameters = method.GetParameters();
-            if (parameters.Length == 0)
+            Type? contextType = null;
+            int firstArgumentIndex = 0;
+
+            if (parameters.Length > 0)
             {
-                Report(diagnostics, $"Метод {location}: первым параметром должен идти FilterContext.");
-                return null;
+                ParameterInfo first = parameters[0];
+                Type parameterType = first.ParameterType;
+                bool isByRef = parameterType.IsByRef;
+                if (isByRef)
+                {
+                    parameterType = parameterType.GetElementType()!;
+                }
+                if (typeof(IFilterContext).IsAssignableFrom(parameterType))
+                {
+                    if (first.IsOut || (isByRef && !first.IsIn))
+                    {
+                        Report(diagnostics, $"Метод {location}: контекст нельзя передавать через ref или out (используйте in).");
+                        return null;
+                    }
+                    contextType = parameterType;
+                    firstArgumentIndex = 1;
+                }
             }
 
-            ParameterInfo contextParameter = parameters[0];
-            Type contextType = contextParameter.ParameterType;
-            bool isByRef = contextType.IsByRef;
-            if (isByRef)
-            {
-                contextType = contextType.GetElementType()!;
-            }
-            if (contextType != typeof(FilterContext))
-            {
-                Report(diagnostics, $"Метод {location}: первым параметром должен идти FilterContext.");
-                return null;
-            }
-            if (contextParameter.IsOut || (isByRef && !contextParameter.IsIn))
-            {
-                Report(diagnostics, $"Метод {location}: контекст нельзя передавать через ref или out (используйте in).");
-                return null;
-            }
-
-            var parameterTypes = new Type[parameters.Length - 1];
-            for (int i = 1; i < parameters.Length; i += 1)
+            var parameterTypes = new Type[parameters.Length - firstArgumentIndex];
+            for (int i = firstArgumentIndex; i < parameters.Length; i += 1)
             {
                 ParameterInfo parameter = parameters[i];
                 if (parameter.ParameterType.IsByRef || parameter.IsOut)
@@ -346,10 +312,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     Report(
                         diagnostics,
                         $"Метод {location}: тип параметра '{parameterType.Name}' не поддерживается "
-                        + "(bool, int, long, float, double, string, enum).");
+                        + "(bool, int, uint, long, ulong, float, double, string, char).");
                     return null;
                 }
-                parameterTypes[i - 1] = parameterType;
+                parameterTypes[i - firstArgumentIndex] = parameterType;
             }
 
             FilterFunctionAttribute? attribute = method.GetCustomAttribute<FilterFunctionAttribute>();
@@ -360,52 +326,26 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 return null;
             }
 
-            FilterMethodInvoker invoker = CreateInvoker(method, parameterTypes, isByRef);
             return new FilterMethodInfo(
                 method,
                 name,
                 attribute?.Description,
                 attribute?.Category,
                 attribute?.Aliases ?? Array.Empty<string>(),
-                parameterTypes,
-                invoker);
-        }
-
-        private static FilterMethodInvoker CreateInvoker(MethodInfo method, Type[] parameterTypes, bool contextIsIn)
-        {
-            if (parameterTypes.Length == 0)
-            {
-                try
-                {
-                    if (contextIsIn)
-                    {
-                        var callback = (FilterMethodCallback)Delegate.CreateDelegate(
-                            typeof(FilterMethodCallback),
-                            method);
-                        return new FilterMethodDelegateInvoker(callback);
-                    }
-
-                    var valueCallback = (FilterMethodValueCallback)Delegate.CreateDelegate(
-                        typeof(FilterMethodValueCallback),
-                        method);
-                    return new FilterMethodValueDelegateInvoker(valueCallback);
-                }
-                catch (ArgumentException)
-                {
-                    // Не удалось связать делегат — уходим на рефлексию, это не ошибка конфигурации.
-                }
-            }
-            return new FilterMethodReflectionInvoker(method, parameterTypes);
+                contextType,
+                parameterTypes);
         }
 
         private static bool IsSupportedParameterType(Type type)
             => (type == typeof(bool))
             || (type == typeof(int))
+            || (type == typeof(uint))
             || (type == typeof(long))
+            || (type == typeof(ulong))
             || (type == typeof(float))
             || (type == typeof(double))
             || (type == typeof(string))
-            || type.IsEnum;
+            || (type == typeof(char));
 
         private static bool IsValidName(string name)
         {

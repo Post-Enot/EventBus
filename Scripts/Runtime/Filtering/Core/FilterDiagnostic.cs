@@ -51,9 +51,14 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     public static class FilterDiagnosticCodes
     {
         public const string EmptyExpression = "EMPTY_EXPRESSION";
+        public const string RootNotCall = "ROOT_NOT_CALL";
         public const string InvalidCharacter = "INVALID_CHARACTER";
         public const string UnterminatedString = "UNTERMINATED_STRING";
+        public const string UnterminatedCharacter = "UNTERMINATED_CHARACTER";
+        public const string InvalidEscape = "INVALID_ESCAPE";
         public const string InvalidNumber = "INVALID_NUMBER";
+        public const string LiteralRange = "LITERAL_RANGE";
+        public const string LiteralSuffix = "LITERAL_SUFFIX";
         public const string UnexpectedToken = "UNEXPECTED_TOKEN";
         public const string UnexpectedEnd = "UNEXPECTED_END";
         public const string ExpectedToken = "EXPECTED_TOKEN";
@@ -64,14 +69,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         public const string ArgumentType = "ARGUMENT_TYPE";
         public const string ExpectedBool = "EXPECTED_BOOL";
         public const string InvalidFunctionSignature = "INVALID_FUNCTION_SIGNATURE";
-        public const string EventOutsideEventMode = "EVENT_OUTSIDE_EVENT_MODE";
-        public const string InvalidEventUsage = "INVALID_EVENT_USAGE";
-        public const string UnknownEvent = "UNKNOWN_EVENT";
-        public const string AmbiguousEvent = "AMBIGUOUS_EVENT";
         public const string TooComplex = "TOO_COMPLEX";
-        public const string FunctionThrew = "FUNCTION_THREW";
         public const string DuplicateFunction = "DUPLICATE_FUNCTION";
-        public const string MissingContext = "MISSING_CONTEXT";
+        public const string FunctionThrew = "FUNCTION_THREW";
+        public const string NotApplicable = "NOT_APPLICABLE";
     }
 
     /// <summary>Накопитель диагностик, общий для лексера, парсера и биндера.</summary>

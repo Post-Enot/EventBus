@@ -8,22 +8,20 @@ using UnityEngine;
 namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 {
     /// <summary>
-    /// Окно разработчика: список функций фильтра, проверка выражения и последние события шины.
-    /// Рантайм подключается из кода проекта через <see cref="Attach"/>; без него окно работает как валидатор.
+    /// Окно разработчика: список функций с типами контекста, проверка выражения
+    /// и сведения о применимости к известным событиям.
     /// </summary>
     public sealed class FilterConsoleWindow : EditorWindow
     {
-        private const float RepaintInterval = 0.25f;
-        private const float FunctionColumnWidth = 260.0f;
+        private const float FunctionColumnWidth = 300.0f;
 
         private string _expression = string.Empty;
         private string _functionFilter = string.Empty;
-        private string _diagnosticText = string.Empty;
-        private bool _hasExpression;
+        private string _diagnosticsText = string.Empty;
+        private List<string> _applicability = new();
         private Vector2 _functionScroll;
-        private Vector2 _eventScroll;
-        private FilterRuntime? _runtime;
-        private double _nextRepaint;
+        private Vector2 _resultScroll;
+        private bool _hasResult;
 
         /// <summary>Открывает окно с пустым выражением.</summary>
         [MenuItem("Tools/PostEnot/Event Filters")]
@@ -37,22 +35,6 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             window._expression = expression ?? string.Empty;
             window.Show();
             return window;
-        }
-
-        /// <summary>Подключает рантайм проекта, чтобы видеть последние события и проверять на них выражение.</summary>
-        public void Attach(FilterRuntime? runtime) => _runtime = runtime;
-
-        private void OnInspectorUpdate()
-        {
-            if (EditorApplication.timeSinceStartup < _nextRepaint)
-            {
-                return;
-            }
-            _nextRepaint = EditorApplication.timeSinceStartup + RepaintInterval;
-            if (_runtime != null)
-            {
-                Repaint();
-            }
         }
 
         private void OnGUI()
@@ -76,10 +58,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 _ = FilterEditorUtility.Rescan();
             }
             GUILayout.FlexibleSpace();
-            string runtimeLabel = _runtime == null
-                ? "Рантайм не подключён"
-                : $"Событий в буфере: {_runtime.RecentEvents.Count}";
-            GUILayout.Label(runtimeLabel, EditorStyles.miniLabel);
+            GUILayout.Label(
+                $"Ошибок сканирования: {registry.ScanDiagnostics.Count}",
+                EditorStyles.miniLabel);
             EditorGUILayout.EndHorizontal();
         }
 
@@ -98,7 +79,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                     continue;
                 }
                 string category = string.IsNullOrEmpty(method.Category) ? string.Empty : $"[{method.Category}] ";
-                var content = new GUIContent($"{category}{method.Signature}", method.Description ?? method.DisplayName);
+                var content = new GUIContent(
+                    $"{category}{method.SignatureWithContext}",
+                    method.Description ?? method.DisplayName);
                 if (GUILayout.Button(content, EditorStyles.miniButton))
                 {
                     InsertFunction(method.Name);
@@ -123,86 +106,50 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             EditorGUILayout.LabelField("Выражение", EditorStyles.boldLabel);
             _expression = EditorGUILayout.TextArea(_expression, EditorStyles.textArea, GUILayout.MinHeight(56.0f));
 
-            EditorGUILayout.BeginHorizontal();
             if (GUILayout.Button("Проверить"))
             {
-                Validate(registry);
+                Check(registry);
             }
-            using (new EditorGUI.DisabledScope(_runtime == null))
-            {
-                if (GUILayout.Button("Проверить на последнем событии"))
-                {
-                    ValidateOnLastEvent(registry);
-                }
-            }
-            EditorGUILayout.EndHorizontal();
 
-            if (_hasExpression && !string.IsNullOrEmpty(_diagnosticText))
+            if (!_hasResult)
+            {
+                EditorGUILayout.EndVertical();
+                return;
+            }
+
+            _resultScroll = EditorGUILayout.BeginScrollView(_resultScroll, GUILayout.ExpandHeight(true));
+            if (!string.IsNullOrEmpty(_diagnosticsText))
             {
                 EditorGUILayout.HelpBox(
-                    _diagnosticText,
-                    _diagnosticText.StartsWith("Ошибка") ? MessageType.Error : MessageType.Info);
+                    _diagnosticsText,
+                    _diagnosticsText.StartsWith("Ошибка") ? MessageType.Error : MessageType.Info);
+            }
+            else
+            {
+                EditorGUILayout.HelpBox("Синтаксис и литералы корректны.", MessageType.Info);
             }
 
-            EditorGUILayout.LabelField("Последние события", EditorStyles.boldLabel);
-            _eventScroll = EditorGUILayout.BeginScrollView(_eventScroll, GUILayout.ExpandHeight(true));
-            IReadOnlyList<FilterContext> events = _runtime?.RecentEvents ?? System.Array.Empty<FilterContext>();
-            for (int i = events.Count - 1; i >= 0; i -= 1)
+            EditorGUILayout.LabelField("Применимость", EditorStyles.boldLabel);
+            for (int i = 0; i < _applicability.Count; i += 1)
             {
-                FilterContext context = events[i];
-                string name = context.EventType != null ? _runtime!.Registry.GetEventName(context.EventType) : "<нет>";
-                string payload = context.Payload != null ? context.Payload.ToString() : "—";
-                if (GUILayout.Button($"{name}: {payload}", EditorStyles.miniButton))
-                {
-                    _expression = $"event_is('{name}')";
-                    Validate(registry);
-                }
+                EditorGUILayout.LabelField(_applicability[i], EditorStyles.miniLabel);
             }
             EditorGUILayout.EndScrollView();
             EditorGUILayout.EndVertical();
         }
 
-        private void Validate(FilterRegistry registry)
+        private void Check(FilterRegistry registry)
         {
-            _hasExpression = !string.IsNullOrWhiteSpace(_expression);
-            if (!_hasExpression)
-            {
-                _diagnosticText = string.Empty;
-                return;
-            }
+            _hasResult = true;
+            _applicability = new List<string>(FilterEditorUtility.DescribeApplicability(_expression, registry));
 
-            FilterProgram program = FilterCompiler.Compile(_expression, registry);
-            _diagnosticText = program.IsValid
-                ? "Выражение корректно."
-                : FilterEditorUtility.FormatDiagnostics(program.Diagnostics);
-        }
-
-        private void ValidateOnLastEvent(FilterRegistry registry)
-        {
-            if (_runtime == null)
+            var diagnostics = FilterCompiler.Validate(_expression, registry);
+            bool hasErrors = false;
+            for (int i = 0; i < diagnostics.Count; i += 1)
             {
-                return;
+                hasErrors |= diagnostics[i].IsError;
             }
-            IReadOnlyList<FilterContext> events = _runtime.RecentEvents;
-            if (events.Count == 0)
-            {
-                _diagnosticText = "В буфере нет событий: запустите Play Mode.";
-                _hasExpression = true;
-                return;
-            }
-
-            FilterProgram program = FilterCompiler.Compile(_expression, registry);
-            if (!program.IsValid)
-            {
-                _diagnosticText = FilterEditorUtility.FormatDiagnostics(program.Diagnostics);
-                _hasExpression = true;
-                return;
-            }
-
-            FilterContext last = events[events.Count - 1];
-            bool passed = program.Evaluate(last);
-            _diagnosticText = passed ? "Фильтр прошёл на последнем событии." : "Фильтр не прошёл на последнем событии.";
-            _hasExpression = true;
+            _diagnosticsText = hasErrors ? FilterEditorUtility.FormatDiagnostics(diagnostics) : string.Empty;
         }
 
         private void InsertFunction(string name)

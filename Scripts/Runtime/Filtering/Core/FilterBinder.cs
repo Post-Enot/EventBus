@@ -6,11 +6,23 @@ using System.Collections.Generic;
 namespace PostEnot.Toolkits.EventManagement.Filtering
 {
     /// <summary>
-    /// Разрешает имена функций и проверяет типы аргументов после разбора.
-    /// Ключевое правило: <c>event</c> — не значение, а маркер первого аргумента функции с контекстом.
+    /// Связывает разобранное выражение с реестром для конкретного типа контекста:
+    /// разрешает имена, проверяет арность и типы литералов, собирает предикат.
     /// </summary>
-    internal sealed class FilterBinder
+    /// <remarks>
+    /// Пользовательские функции принимают только литералы; комбинируют предикаты
+    /// встроенные <c>all</c>, <c>any</c>, <c>none</c>, <c>not</c>.
+    /// </remarks>
+    internal sealed class FilterBinder<TContext>
+        where TContext : IFilterContext
     {
+        private enum VariadicKind
+        {
+            All,
+            Any,
+            None
+        }
+
         private readonly FilterRegistry _registry;
         private readonly FilterDiagnostics _diagnostics;
         private readonly ILogger? _logger;
@@ -22,123 +34,118 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             _logger = logger;
         }
 
-        /// <summary>В выражении используется <c>event</c> — без контекста события фильтр не сработает.</summary>
-        public bool RequiresEvent { get; private set; }
+        /// <summary>Для этого контекста нашлась хотя бы одна подходящая функция на каждый вызов.</summary>
+        public bool IsApplicable { get; private set; } = true;
 
-        public FilterNode? Bind(FilterNode root)
+        public Func<TContext, bool>? Bind(FilterCallAst root) => BindCall(root);
+
+        private Func<TContext, bool>? BindCall(FilterCallAst call)
         {
-            if (!TryBind(root))
+            switch (call.Name)
             {
-                return null;
+                case "all":
+                    return BindVariadic(call, VariadicKind.All);
+                case "any":
+                    return BindVariadic(call, VariadicKind.Any);
+                case "none":
+                    return BindVariadic(call, VariadicKind.None);
+                case "not":
+                    return BindNot(call);
+                default:
+                    return BindMethod(call);
             }
-            if (GetKind(root) != FilterValueKind.Bool)
+        }
+
+        private Func<TContext, bool>? BindVariadic(FilterCallAst call, VariadicKind kind)
+        {
+            var children = new List<Func<TContext, bool>>(call.Arguments.Count);
+            for (int i = 0; i < call.Arguments.Count; i += 1)
+            {
+                Func<TContext, bool>? child = BindBoolArgument(call, call.Arguments[i], i);
+                if (child == null)
+                {
+                    return null;
+                }
+                children.Add(child);
+            }
+
+            Func<TContext, bool>[] predicates = children.ToArray();
+            return kind switch
+            {
+                VariadicKind.All => context =>
+                {
+                    for (int i = 0; i < predicates.Length; i += 1)
+                    {
+                        if (!predicates[i](context))
+                        {
+                            return false;
+                        }
+                    }
+                    return true;
+                },
+                VariadicKind.Any => context =>
+                {
+                    for (int i = 0; i < predicates.Length; i += 1)
+                    {
+                        if (predicates[i](context))
+                        {
+                            return true;
+                        }
+                    }
+                    return false;
+                },
+                _ => context =>
+                {
+                    for (int i = 0; i < predicates.Length; i += 1)
+                    {
+                        if (predicates[i](context))
+                        {
+                            return false;
+                        }
+                    }
+                    return true;
+                }
+            };
+        }
+
+        private Func<TContext, bool>? BindBoolArgument(FilterCallAst call, FilterArgumentAst argument, int index)
+        {
+            if (argument.IsCall)
+            {
+                return BindCall(argument.Call!);
+            }
+            if (argument.Literal.Kind != FilterLiteralKind.Bool)
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ExpectedBool,
-                    "Выражение должно быть логическим: результатом функции или сравнением.",
-                    0,
-                    0);
+                    $"Аргумент {index + 1} функции '{call.Name}' должен быть логическим.",
+                    call.Start,
+                    call.Length);
                 return null;
             }
-            return _diagnostics.HasErrors ? null : root;
+
+            bool value = argument.Literal.AsBool();
+            return _ => value;
         }
 
-        private bool TryBind(FilterNode node)
+        private Func<TContext, bool>? BindNot(FilterCallAst call)
         {
-            switch (node)
+            if (call.Arguments.Count != 1)
             {
-                case FilterLiteralNode:
-                    return true;
-                case FilterEventNode:
-                    _diagnostics.Error(
-                        FilterDiagnosticCodes.InvalidEventUsage,
-                        "'event' допустим только первым аргументом функции: is_book(event).",
-                        0,
-                        0);
-                    return false;
-                case FilterNotNode not:
-                    return TryBindNot(not);
-                case FilterBinaryNode binary:
-                    return TryBindBinary(binary);
-                case FilterCallNode call:
-                    return TryBindCall(call);
-                default:
-                    return false;
+                _diagnostics.Error(
+                    FilterDiagnosticCodes.ArityMismatch,
+                    $"'{call.Name}' ждёт ровно 1 аргумент, передано {call.Arguments.Count}.",
+                    call.Start,
+                    call.Length);
+                return null;
             }
+
+            Func<TContext, bool>? child = BindBoolArgument(call, call.Arguments[0], 0);
+            return child == null ? null : context => !child(context);
         }
 
-        private bool TryBindNot(FilterNotNode node)
+        private Func<TContext, bool>? BindMethod(FilterCallAst call)
         {
-            if (!TryBind(node.Operand))
-            {
-                return false;
-            }
-            return RequireBool(node.Operand, "оператор '!'");
-        }
-
-        private bool TryBindBinary(FilterBinaryNode node)
-        {
-            if (!TryBind(node.Left) || !TryBind(node.Right))
-            {
-                return false;
-            }
-
-            FilterValueKind left = GetKind(node.Left);
-            FilterValueKind right = GetKind(node.Right);
-            switch (node.Operator)
-            {
-                case FilterBinaryOperator.And:
-                case FilterBinaryOperator.Or:
-                    return RequireBool(node.Left, "логический оператор")
-                        && RequireBool(node.Right, "логический оператор");
-                case FilterBinaryOperator.Equal:
-                case FilterBinaryOperator.NotEqual:
-                    if (!AreComparable(left, right))
-                    {
-                        _diagnostics.Error(
-                            FilterDiagnosticCodes.ArgumentType,
-                            $"Нельзя сравнить {Describe(left)} и {Describe(right)}.",
-                            0,
-                            0);
-                        return false;
-                    }
-                    return true;
-                default:
-                    if (!IsNumber(left) || !IsNumber(right))
-                    {
-                        _diagnostics.Error(
-                            FilterDiagnosticCodes.ArgumentType,
-                            "Сравнение порядка требует чисел с обеих сторон.",
-                            0,
-                            0);
-                        return false;
-                    }
-                    return true;
-            }
-        }
-
-        private bool TryBindCall(FilterCallNode call)
-        {
-            bool explicitEvent = (call.Arguments.Count > 0) && call.Arguments[0] is FilterEventNode;
-            if (explicitEvent)
-            {
-                RequiresEvent = true;
-            }
-
-            if (IsBuiltinName(call.Name))
-            {
-                if (explicitEvent)
-                {
-                    _diagnostics.Error(
-                        FilterDiagnosticCodes.InvalidEventUsage,
-                        $"'{call.Name}' не принимает 'event': контекст подставляется автоматически.",
-                        call.Start,
-                        call.Length);
-                    return false;
-                }
-                return BindBuiltin(call);
-            }
-
             IReadOnlyList<FilterMethodInfo> candidates = _registry.GetMethods(call.Name);
             if (candidates.Count == 0)
             {
@@ -149,333 +156,167 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     message += $" Возможно, вы имели в виду '{suggestion}'.";
                 }
                 _diagnostics.Error(FilterDiagnosticCodes.UnknownFunction, message, call.Start, call.Length);
-                return false;
+                return null;
             }
 
-            int valueCount = explicitEvent ? call.Arguments.Count - 1 : call.Arguments.Count;
-            FilterMethodInfo? match = null;
+            var byArity = new List<FilterMethodInfo>();
             for (int i = 0; i < candidates.Count; i += 1)
             {
-                if (candidates[i].ArgumentCount != valueCount)
+                if (candidates[i].ArgumentCount == call.Arguments.Count)
+                {
+                    byArity.Add(candidates[i]);
+                }
+            }
+            if (byArity.Count == 0)
+            {
+                _diagnostics.Error(
+                    FilterDiagnosticCodes.ArityMismatch,
+                    DescribeArity(call.Name, call.Arguments.Count, candidates),
+                    call.Start,
+                    call.Length);
+                return null;
+            }
+
+            FilterMethodInfo? best = null;
+            int bestScore = -1;
+            bool contextApplicable = false;
+            string? conversionError = null;
+
+            for (int i = 0; i < byArity.Count; i += 1)
+            {
+                FilterMethodInfo candidate = byArity[i];
+                int contextRank = ContextRank(candidate.ContextType);
+                if (contextRank < 0)
                 {
                     continue;
                 }
-                if (match != null)
+                contextApplicable = true;
+                if (!TryConvertArguments(candidate, call, out _, out string? error))
                 {
-                    _diagnostics.Error(
-                        FilterDiagnosticCodes.AmbiguousFunction,
-                        $"Функция '{call.Name}' с {valueCount} аргумент(ами) объявлена несколько раз.",
-                        call.Start,
-                        call.Length);
-                    return false;
+                    conversionError ??= error;
+                    continue;
                 }
-                match = candidates[i];
-            }
 
-            if (match == null)
-            {
-                _diagnostics.Error(
-                    FilterDiagnosticCodes.ArityMismatch,
-                    DescribeArity(call.Name, valueCount, candidates),
-                    call.Start,
-                    call.Length);
-                return false;
-            }
-
-            if (explicitEvent)
-            {
-                call.RemoveFirstArgument();
-            }
-
-            for (int i = 0; i < valueCount; i += 1)
-            {
-                FilterNode argument = call.Arguments[i];
-                if (argument is FilterEventNode)
+                int score = (contextRank * 100) + CountExactMatches(candidate, call);
+                if (score > bestScore)
                 {
-                    _diagnostics.Error(
-                        FilterDiagnosticCodes.InvalidEventUsage,
-                        "'event' можно передать только первым аргументом.",
-                        call.Start,
-                        call.Length);
-                    return false;
-                }
-                if (!TryBind(argument))
-                {
-                    return false;
-                }
-                FilterValueKind kind = GetKind(argument);
-                Type parameterType = match.ParameterTypes[i];
-                if (!IsKindAssignable(kind, parameterType))
-                {
-                    _diagnostics.Error(
-                        FilterDiagnosticCodes.ArgumentType,
-                        $"Аргумент {i + 1} функции '{call.Name}': ожидался {parameterType.Name}, "
-                        + $"передан {Describe(kind)}.",
-                        call.Start,
-                        call.Length);
-                    return false;
+                    bestScore = score;
+                    best = candidate;
                 }
             }
 
-            call.Target = new FilterMethodCallTarget(match, _logger);
-            call.ArgumentBuffer = new FilterValue[valueCount];
-            return true;
-        }
-
-        private bool BindBuiltin(FilterCallNode call)
-        {
-            switch (call.Name)
+            if (best == null)
             {
-                case "all":
-                    return BindVariadic(call, FilterAllTarget.Instance, requireAtLeastOne: false);
-                case "any":
-                    return BindVariadic(call, FilterAnyTarget.Instance, requireAtLeastOne: false);
-                case "none":
-                    return BindVariadic(call, FilterNoneTarget.Instance, requireAtLeastOne: false);
-                case "not":
-                    return BindNot(call);
-                case "event_is":
-                    return BindEventIs(call);
-                case "event_name":
-                    return BindEventName(call);
-                default:
-                    return false;
-            }
-        }
-
-        private bool BindVariadic(FilterCallNode call, IFilterCallTarget target, bool requireAtLeastOne)
-        {
-            if (requireAtLeastOne && (call.Arguments.Count == 0))
-            {
-                _diagnostics.Error(
-                    FilterDiagnosticCodes.ArityMismatch,
-                    $"'{call.Name}' ждёт хотя бы один аргумент.",
-                    call.Start,
-                    call.Length);
-                return false;
-            }
-
-            for (int i = 0; i < call.Arguments.Count; i += 1)
-            {
-                FilterNode argument = call.Arguments[i];
-                if (argument is FilterEventNode)
+                if (!contextApplicable)
                 {
-                    _diagnostics.Error(
-                        FilterDiagnosticCodes.InvalidEventUsage,
-                        "'event' передаётся только в предметные функции, не в all/any/none.",
-                        call.Start,
-                        call.Length);
-                    return false;
+                    IsApplicable = false;
+                    return null;
                 }
-                if (!TryBind(argument) || !RequireBool(argument, $"аргумент {i + 1} '{call.Name}'"))
-                {
-                    return false;
-                }
-            }
-
-            call.Target = target;
-            call.ArgumentBuffer = new FilterValue[call.Arguments.Count];
-            return true;
-        }
-
-        private bool BindNot(FilterCallNode call)
-        {
-            if (call.Arguments.Count != 1)
-            {
-                _diagnostics.Error(
-                    FilterDiagnosticCodes.ArityMismatch,
-                    $"'{call.Name}' ждёт ровно 1 аргумент, передано {call.Arguments.Count}.",
-                    call.Start,
-                    call.Length);
-                return false;
-            }
-            if (!TryBind(call.Arguments[0]) || !RequireBool(call.Arguments[0], "not"))
-            {
-                return false;
-            }
-            call.Target = FilterNotTarget.Instance;
-            call.ArgumentBuffer = new FilterValue[1];
-            return true;
-        }
-
-        private bool BindEventIs(FilterCallNode call)
-        {
-            if (call.Arguments.Count != 1)
-            {
-                _diagnostics.Error(
-                    FilterDiagnosticCodes.ArityMismatch,
-                    "event_is ждёт одно строковое имя события: event_is('Gameplay/ItemTaken').",
-                    call.Start,
-                    call.Length);
-                return false;
-            }
-
-            if ((call.Arguments[0] is not FilterLiteralNode literal)
-                || (literal.Value.Kind != FilterValueKind.String))
-            {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ArgumentType,
-                    "event_is ждёт строковый литерал с именем события.",
+                    conversionError ?? $"Не удалось подобрать перегрузку '{call.Name}' под литералы.",
                     call.Start,
                     call.Length);
-                return false;
+                return null;
             }
 
-            string name = literal.Value.AsString();
-            IReadOnlyList<Type> events = _registry.GetEventTypes(name);
-            if (events.Count == 0)
+            _ = TryConvertArguments(best, call, out object?[] converted, out _);
+            Func<TContext, bool>? predicate = FilterInvokerFactory.Create<TContext>(best, converted, _logger);
+            if (predicate == null)
             {
-                var known = new List<string>(_registry.EventTypes.Count);
-                for (int i = 0; i < _registry.EventTypes.Count; i += 1)
-                {
-                    known.Add(_registry.GetEventName(_registry.EventTypes[i]));
-                }
-                string message = $"Неизвестное событие '{name}'.";
-                string? suggestion = FilterNaming.Suggest(name, known);
-                if (suggestion != null)
-                {
-                    message += $" Возможно, вы имели в виду '{suggestion}'.";
-                }
-                _diagnostics.Error(FilterDiagnosticCodes.UnknownEvent, message, call.Start, call.Length);
-                return false;
-            }
-            if (events.Count > 1)
-            {
-                var names = new List<string>(events.Count);
-                for (int i = 0; i < events.Count; i += 1)
-                {
-                    names.Add(events[i].FullName ?? events[i].Name);
-                }
                 _diagnostics.Error(
-                    FilterDiagnosticCodes.AmbiguousEvent,
-                    $"Имя '{name}' подходит нескольким событиям: {string.Join(", ", names)}. "
-                    + "Укажите полное имя.",
+                    FilterDiagnosticCodes.InvalidFunctionSignature,
+                    $"Не удалось связать вызов '{best.SignatureWithContext}'.",
                     call.Start,
                     call.Length);
-                return false;
+                return null;
             }
+            return predicate;
+        }
 
-            RequiresEvent = true;
-            call.ClearArguments();
-            call.Target = new FilterEventIsTarget(events[0]);
-            call.ArgumentBuffer = Array.Empty<FilterValue>();
+        private static int ContextRank(Type? contextType)
+        {
+            if (contextType == null)
+            {
+                return 1;
+            }
+            if (contextType == typeof(TContext))
+            {
+                return 3;
+            }
+            return contextType.IsAssignableFrom(typeof(TContext)) ? 2 : -1;
+        }
+
+        private static int CountExactMatches(FilterMethodInfo method, FilterCallAst call)
+        {
+            int count = 0;
+            for (int i = 0; i < call.Arguments.Count; i += 1)
+            {
+                FilterArgumentAst argument = call.Arguments[i];
+                if (!argument.IsCall && IsExactMatch(argument.Literal.Kind, method.ParameterTypes[i]))
+                {
+                    count += 1;
+                }
+            }
+            return count;
+        }
+
+        private static bool IsExactMatch(FilterLiteralKind kind, Type parameterType) => kind switch
+        {
+            FilterLiteralKind.Bool => parameterType == typeof(bool),
+            FilterLiteralKind.Int => parameterType == typeof(int),
+            FilterLiteralKind.UInt => parameterType == typeof(uint),
+            FilterLiteralKind.Long => parameterType == typeof(long),
+            FilterLiteralKind.ULong => parameterType == typeof(ulong),
+            FilterLiteralKind.Float => parameterType == typeof(float),
+            FilterLiteralKind.Double => parameterType == typeof(double),
+            FilterLiteralKind.String => parameterType == typeof(string),
+            FilterLiteralKind.Char => parameterType == typeof(char),
+            _ => false
+        };
+
+        private static bool TryConvertArguments(
+            FilterMethodInfo method,
+            FilterCallAst call,
+            out object?[] converted,
+            out string? error)
+        {
+            converted = new object?[method.ArgumentCount];
+            error = null;
+            for (int i = 0; i < call.Arguments.Count; i += 1)
+            {
+                FilterArgumentAst argument = call.Arguments[i];
+                if (argument.IsCall)
+                {
+                    error = $"Аргумент {i + 1} функции '{call.Name}' должен быть литералом: "
+                        + "комбинировать предикаты умеют только all/any/none/not.";
+                    return false;
+                }
+
+                Type parameterType = method.ParameterTypes[i];
+                if (!argument.Literal.TryConvertTo(parameterType, out object? value))
+                {
+                    error = $"Аргумент {i + 1} функции '{call.Name}': литерал {argument.Literal.Kind} "
+                        + $"не приводится к {parameterType.Name}.";
+                    return false;
+                }
+                converted[i] = value;
+            }
             return true;
         }
 
-        private bool BindEventName(FilterCallNode call)
+        private static string DescribeArity(string name, int argumentCount, IReadOnlyList<FilterMethodInfo> candidates)
         {
-            if (call.Arguments.Count != 0)
-            {
-                _diagnostics.Error(
-                    FilterDiagnosticCodes.ArityMismatch,
-                    "event_name не принимает аргументов.",
-                    call.Start,
-                    call.Length);
-                return false;
-            }
-            RequiresEvent = true;
-            call.Target = FilterEventNameTarget.Instance;
-            call.ArgumentBuffer = Array.Empty<FilterValue>();
-            return true;
-        }
-
-        private bool RequireBool(FilterNode node, string where)
-        {
-            FilterValueKind kind = GetKind(node);
-            if (kind == FilterValueKind.Bool)
-            {
-                return true;
-            }
-            _diagnostics.Error(
-                FilterDiagnosticCodes.ExpectedBool,
-                $"Ожидалось логическое значение в {where}, получено {Describe(kind)}.",
-                0,
-                0);
-            return false;
-        }
-
-        private static FilterValueKind GetKind(FilterNode node) => node switch
-        {
-            FilterLiteralNode literal => literal.Value.Kind,
-            FilterCallNode call => call.Target?.ResultKind ?? FilterValueKind.Null,
-            FilterNotNode => FilterValueKind.Bool,
-            FilterBinaryNode => FilterValueKind.Bool,
-            _ => FilterValueKind.Null
-        };
-
-        private static bool IsNumber(FilterValueKind kind)
-            => (kind == FilterValueKind.Int) || (kind == FilterValueKind.Float);
-
-        private static bool AreComparable(FilterValueKind left, FilterValueKind right)
-        {
-            if (left == right)
-            {
-                return left != FilterValueKind.Null;
-            }
-            return IsNumber(left) && IsNumber(right);
-        }
-
-        private static bool IsKindAssignable(FilterValueKind kind, Type parameterType)
-        {
-            if (parameterType == typeof(bool))
-            {
-                return kind == FilterValueKind.Bool;
-            }
-            if (parameterType == typeof(string))
-            {
-                return kind == FilterValueKind.String;
-            }
-            if (parameterType == typeof(int))
-            {
-                return kind == FilterValueKind.Int;
-            }
-            if (parameterType == typeof(long))
-            {
-                return kind == FilterValueKind.Int;
-            }
-            if ((parameterType == typeof(float)) || (parameterType == typeof(double)))
-            {
-                return IsNumber(kind);
-            }
-            if (parameterType.IsEnum)
-            {
-                return (kind == FilterValueKind.String) || (kind == FilterValueKind.Int);
-            }
-            if (!parameterType.IsValueType)
-            {
-                return (kind == FilterValueKind.Object) || (kind == FilterValueKind.Null)
-                    || (kind == FilterValueKind.String);
-            }
-            return false;
-        }
-
-        private static string Describe(FilterValueKind kind) => kind switch
-        {
-            FilterValueKind.Null => "пустое значение",
-            FilterValueKind.Bool => "bool",
-            FilterValueKind.Int => "целое",
-            FilterValueKind.Float => "дробное",
-            FilterValueKind.String => "строка",
-            FilterValueKind.Object => "объект",
-            _ => kind.ToString()
-        };
-
-        private static string DescribeArity(
-            string name,
-            int valueCount,
-            IReadOnlyList<FilterMethodInfo> candidates)
-        {
-            var expected = new List<string>(candidates.Count);
+            var arities = new List<string>(candidates.Count);
             for (int i = 0; i < candidates.Count; i += 1)
             {
-                expected.Add(candidates[i].ArgumentCount.ToString());
+                string arity = candidates[i].ArgumentCount.ToString();
+                if (!arities.Contains(arity))
+                {
+                    arities.Add(arity);
+                }
             }
-            string variants = string.Join(", ", expected);
-            return $"Функция '{name}' не принимает {valueCount} аргумент(ов). Доступные варианты: {variants}.";
+            return $"Функция '{name}' не принимает {argumentCount} аргумент(ов). Доступные варианты: {string.Join(", ", arities)}.";
         }
-
-        private static bool IsBuiltinName(string name)
-            => (name == "all") || (name == "any") || (name == "none")
-            || (name == "not") || (name == "event_is") || (name == "event_name");
     }
 }

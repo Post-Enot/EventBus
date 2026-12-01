@@ -6,44 +6,47 @@ using NUnit.Framework;
 
 namespace PostEnot.EventBus.Editor.Tests
 {
-    /// <summary>Синтаксис: лексер, приоритеты, лимиты. Ошибки не бросаются, а попадают в диагностику.</summary>
+    /// <summary>Синтаксис: только вызовы и литералы C#. Ошибки не бросаются, а попадают в диагностику.</summary>
     [TestFixture]
     public class FilterParsingTests
     {
-        private static bool HasCode(FilterProgram program, string code)
+        private static bool HasCode(FilterProgram<TestContext> program, string code)
             => program.Diagnostics.Any(diagnostic => diagnostic.Code == code);
 
         [Test]
         public void Empty_ReportsEmptyExpression()
         {
-            FilterProgram program = FilterTestHost.Compile("   ");
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("   ");
 
             Assert.That(program.IsValid, Is.False);
             Assert.That(HasCode(program, FilterDiagnosticCodes.EmptyExpression), Is.True);
         }
 
         [Test]
-        public void InvalidCharacter_ReportsError()
+        public void LiteralAtRoot_ReportsRootNotCall()
         {
-            FilterProgram program = FilterTestHost.Compile("always_true() #");
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("true");
 
             Assert.That(program.IsValid, Is.False);
-            Assert.That(HasCode(program, FilterDiagnosticCodes.InvalidCharacter), Is.True);
+            Assert.That(HasCode(program, FilterDiagnosticCodes.RootNotCall), Is.True);
         }
 
         [Test]
-        public void UnterminatedString_ReportsError()
+        public void OperatorSymbols_AreRejected()
         {
-            FilterProgram program = FilterTestHost.Compile("event_is('Test/Event");
+            FilterProgram<TestContext> andProgram = FilterTestHost.Compile<TestContext>("always_true() && always_true()");
+            FilterProgram<TestContext> orProgram = FilterTestHost.Compile<TestContext>("always_true() || always_true()");
+            FilterProgram<TestContext> compareProgram = FilterTestHost.Compile<TestContext>("value_is(1) == true");
 
-            Assert.That(program.IsValid, Is.False);
-            Assert.That(HasCode(program, FilterDiagnosticCodes.UnterminatedString), Is.True);
+            Assert.That(andProgram.IsValid, Is.False);
+            Assert.That(orProgram.IsValid, Is.False);
+            Assert.That(compareProgram.IsValid, Is.False);
         }
 
         [Test]
         public void MissingRightParen_ReportsError()
         {
-            FilterProgram program = FilterTestHost.Compile("all(always_true()");
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("all(always_true()");
 
             Assert.That(program.IsValid, Is.False);
             Assert.That(
@@ -55,72 +58,74 @@ namespace PostEnot.EventBus.Editor.Tests
         [Test]
         public void ExtraTextAfterExpression_ReportsError()
         {
-            FilterProgram program = FilterTestHost.Compile("always_true() xyz");
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("always_true() xyz");
 
             Assert.That(program.IsValid, Is.False);
             Assert.That(HasCode(program, FilterDiagnosticCodes.UnexpectedToken), Is.True);
         }
 
         [Test]
-        public void Precedence_AndBindsTighterThanOr()
-        {
-            Assert.That(FilterTestHost.Pass("always_false() || always_true() && always_false()", FilterContext.None), Is.False);
-            Assert.That(FilterTestHost.Pass("(always_false() || always_true()) && always_true()", FilterContext.None), Is.True);
-        }
-
-        [Test]
-        public void Not_InvertsValue()
-        {
-            Assert.That(FilterTestHost.Pass("!always_true()", FilterContext.None), Is.False);
-            Assert.That(FilterTestHost.Pass("!always_false()", FilterContext.None), Is.True);
-        }
-
-        [Test]
-        public void LiteralComparison_IsEvaluated()
-        {
-            Assert.That(FilterTestHost.Pass("1 < 2", FilterContext.None), Is.True);
-            Assert.That(FilterTestHost.Pass("2 <= 2", FilterContext.None), Is.True);
-            Assert.That(FilterTestHost.Pass("3 > 4", FilterContext.None), Is.False);
-            Assert.That(FilterTestHost.Pass("4 != 4", FilterContext.None), Is.False);
-        }
-
-        [Test]
         public void TooManyArguments_ReportsError()
         {
-            string source = "all(" + string.Join(", ", Enumerable.Repeat("always_true()", 20)) + ")";
-            FilterProgram program = FilterTestHost.Compile(source);
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>(
+                "all(true, true, true, true, true, true, true)");
 
             Assert.That(program.IsValid, Is.False);
             Assert.That(HasCode(program, FilterDiagnosticCodes.TooComplex), Is.True);
         }
 
         [Test]
-        public void TooDeepNesting_ReportsError()
+        public void UnterminatedString_ReportsError()
         {
-            string source = string.Empty;
-            for (int i = 0; i < 24; i += 1)
-            {
-                source += "(";
-            }
-            source += "always_true()";
-            for (int i = 0; i < 24; i += 1)
-            {
-                source += ")";
-            }
-
-            FilterProgram program = FilterTestHost.Compile(source);
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("text_is(\"hello");
 
             Assert.That(program.IsValid, Is.False);
-            Assert.That(HasCode(program, FilterDiagnosticCodes.TooComplex), Is.True);
+            Assert.That(HasCode(program, FilterDiagnosticCodes.UnterminatedString), Is.True);
         }
 
         [Test]
-        public void StringEscapes_AreDecoded()
+        public void UnterminatedChar_ReportsError()
         {
-            FilterProgram program = FilterTestHost.Compile(@"name_is('a\'b')");
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("char_is('A)");
 
-            Assert.That(program.IsValid, Is.True);
-            Assert.That(FilterTestHost.Pass(@"name_is('a\'b')", FilterContext.FromEvent(typeof(OtherTestEvent), new OtherTestEvent("a'b"))), Is.True);
+            Assert.That(program.IsValid, Is.False);
+            Assert.That(HasCode(program, FilterDiagnosticCodes.UnterminatedCharacter), Is.True);
+        }
+
+        [Test]
+        public void InvalidUnicodeEscape_ReportsError()
+        {
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("text_is(\"\\u12\")");
+
+            Assert.That(program.IsValid, Is.False);
+            Assert.That(HasCode(program, FilterDiagnosticCodes.InvalidEscape), Is.True);
+        }
+
+        [Test]
+        public void UnknownSuffix_ReportsError()
+        {
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("value_is(1x)");
+
+            Assert.That(program.IsValid, Is.False);
+            Assert.That(HasCode(program, FilterDiagnosticCodes.LiteralSuffix), Is.True);
+        }
+
+        [Test]
+        public void TooLargeLiteral_ReportsError()
+        {
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("value_is(99999999999999999999999)");
+
+            Assert.That(program.IsValid, Is.False);
+            Assert.That(HasCode(program, FilterDiagnosticCodes.LiteralRange), Is.True);
+        }
+
+        [Test]
+        public void NestedCalls_AreAllowed()
+        {
+            FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>(
+                "all(any(always_false(), always_true()), not(always_false()))");
+
+            Assert.That(program.IsValid, Is.True, string.Join(" | ", program.Diagnostics.Select(d => d.Message)));
         }
     }
 }

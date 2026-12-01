@@ -1,6 +1,7 @@
 ﻿#nullable enable
 
 using PostEnot.Toolkits.EventManagement.Filtering;
+using System;
 using System.Linq;
 using NUnit.Framework;
 
@@ -12,6 +13,9 @@ namespace PostEnot.EventBus.Editor.Tests
     {
         private static FilterRegistry Registry => FilterTestHost.Registry;
 
+        private static bool HasDiagnostic(string fragment)
+            => Registry.ScanDiagnostics.Any(diagnostic => diagnostic.Message.Contains(fragment));
+
         [Test]
         public void Scan_FindsPublicStaticFunctions()
         {
@@ -21,70 +25,36 @@ namespace PostEnot.EventBus.Editor.Tests
         }
 
         [Test]
-        public void Scan_ReportsNonPublicFunction()
-        {
-            Assert.That(
-                Registry.ScanDiagnostics.Any(diagnostic => diagnostic.Message.Contains("PrivateFunction")),
-                Is.True);
-        }
+        public void Scan_ReportsNonPublicFunction() => Assert.That(HasDiagnostic("PrivateFunction"), Is.True);
 
         [Test]
-        public void Scan_ReportsWrongReturnType()
-        {
-            Assert.That(
-                Registry.ScanDiagnostics.Any(diagnostic => diagnostic.Message.Contains("WrongReturnType")),
-                Is.True);
-        }
+        public void Scan_ReportsWrongReturnType() => Assert.That(HasDiagnostic("WrongReturnType"), Is.True);
 
         [Test]
-        public void Scan_ReportsMissingContext()
-        {
-            Assert.That(
-                Registry.ScanDiagnostics.Any(diagnostic => diagnostic.Message.Contains("NoContext")),
-                Is.True);
-        }
+        public void Scan_ReportsGenericFunction() => Assert.That(HasDiagnostic("Generic"), Is.True);
 
         [Test]
-        public void Scan_ReportsGenericFunction()
-        {
-            Assert.That(
-                Registry.ScanDiagnostics.Any(diagnostic => diagnostic.Message.Contains("Generic")),
-                Is.True);
-        }
+        public void Scan_ReportsRefParameter() => Assert.That(HasDiagnostic("RefParameter"), Is.True);
 
         [Test]
-        public void Scan_ReportsRefParameter()
-        {
-            Assert.That(
-                Registry.ScanDiagnostics.Any(diagnostic => diagnostic.Message.Contains("RefParameter")),
-                Is.True);
-        }
+        public void Scan_ReportsEnumParameter() => Assert.That(HasDiagnostic("EnumParameter"), Is.True);
 
         [Test]
         public void Scan_ReportsDuplicateNameAndArity()
         {
             Assert.That(
                 Registry.ScanDiagnostics.Any(
-                    diagnostic => diagnostic.Code == FilterDiagnosticCodes.DuplicateFunction
+                    diagnostic => (diagnostic.Code == FilterDiagnosticCodes.DuplicateFunction)
                         && diagnostic.Message.Contains("dup")),
                 Is.True);
         }
 
         [Test]
-        public void ScanDiagnostics_AreErrorsWithCodes()
+        public void MethodInfo_ExposesContextType()
         {
-            Assert.That(Registry.ScanDiagnostics, Is.Not.Empty);
-            Assert.That(Registry.ScanDiagnostics.All(diagnostic => diagnostic.Code.Length > 0), Is.True);
-        }
-
-        [Test]
-        public void MethodInfo_ExposesDescriptionAndSignature()
-        {
-            FilterMethodInfo info = Registry.GetMethods("always_true")[0];
-
-            Assert.That(info.Description, Is.EqualTo("Всегда истина"));
-            Assert.That(info.Signature, Is.EqualTo("always_true()"));
-            Assert.That(info.ParameterTypes, Is.Empty);
+            Assert.That(Registry.GetMethods("value_is")[0].ContextType, Is.EqualTo(typeof(TestContext)));
+            Assert.That(Registry.GetMethods("universal")[0].ContextType, Is.Null);
+            Assert.That(Registry.GetMethods("interface_based")[0].ContextType, Is.EqualTo(typeof(IFilterContext)));
         }
 
         [Test]
@@ -97,12 +67,41 @@ namespace PostEnot.EventBus.Editor.Tests
         }
 
         [Test]
-        public void EventTypes_AreRegisteredWithAllNames()
+        public void MethodInfo_SignatureShowsContext()
         {
-            Assert.That(Registry.GetEventTypes("Test/Event"), Has.Count.EqualTo(1));
-            Assert.That(Registry.GetEventTypes("TestEvent"), Has.Count.EqualTo(1));
-            Assert.That(Registry.GetEventTypes("test/event"), Has.Count.EqualTo(1), "Имена ищутся без учёта регистра.");
+            FilterMethodInfo info = Registry.GetMethods("value_is")[0];
+
+            Assert.That(info.SignatureWithContext, Does.Contain("TestContext"));
+            Assert.That(info.SignatureWithContext, Does.Contain("Int32"));
+        }
+
+        [Test]
+        public void MethodInfo_ExposesDescription()
+        {
+            Assert.That(Registry.GetMethods("always_true")[0].Description, Is.EqualTo("Всегда истина"));
+        }
+
+        [Test]
+        public void FunctionNames_ContainRegisteredNames()
+        {
+            Assert.That(Registry.FunctionNames, Does.Contain("always_true"));
+            Assert.That(Registry.FunctionNames, Does.Contain("day_is"));
+        }
+
+        [Test]
+        public void EventNames_AreRegistered()
+        {
             Assert.That(Registry.GetEventName(typeof(TestEvent)), Is.EqualTo("Test/Event"));
+            Assert.That(Registry.EventTypes, Does.Contain(typeof(OtherTestEvent)));
+        }
+
+        [Test]
+        public void NullAssembly_Throws()
+        {
+            var registry = new FilterRegistry();
+
+            Assert.Throws<ArgumentNullException>(() => registry.Scan(null!));
+            Assert.Throws<ArgumentNullException>(() => registry.AddEventTypes(null!));
         }
 
         [TestCase("IsBook", "is_book")]

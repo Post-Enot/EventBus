@@ -5,52 +5,86 @@ using System;
 namespace PostEnot.Toolkits.EventManagement.Filtering
 {
     /// <summary>
-    /// Контекст вычисления фильтра: тип и полезная нагрузка события плюс корень состояния,
-    /// который передаёт проект-потребитель (пакет не знает его типа).
+    /// Контекст вычисления фильтра. Интерфейс намеренно минимальный: конкретный контекст проекта
+    /// хранит payload и состояние мира типизированно, поэтому боксинга нет.
     /// </summary>
-    public readonly struct FilterContext
+    /// <remarks>
+    /// Функции фильтра принимают контекст первым параметром: <c>in MyContext</c>.
+    /// Если нужна универсальная функция для любого контекста — принимайте <see cref="IFilterContext"/>,
+    /// но учтите, что структура при этом упаковывается.
+    /// </remarks>
+    public interface IFilterContext
     {
-        /// <summary>Пустой контекст: без события и без состояния.</summary>
-        public static readonly FilterContext None = default;
+        /// <summary>Тип события или <see langword="null"/>, если контекст не связан с событием.</summary>
+        Type? EventType { get; }
+    }
 
-        /// <summary>Контекст для условий, которые вычисляются без события.</summary>
-        /// <param name="scope">Корень состояния проекта-потребителя. Может быть <see langword="null"/>.</param>
-        public static FilterContext FromScope(object? scope) => new(null, null, scope);
-
-        /// <summary>Контекст для обработки события.</summary>
-        /// <param name="eventType">Тип события.</param>
-        /// <param name="payload">Полезная нагрузка события (упакованная структура или объект).</param>
-        /// <param name="scope">Корень состояния проекта-потребителя. Может быть <see langword="null"/>.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="eventType"/> равен <see langword="null"/>.</exception>
-        public static FilterContext FromEvent(Type eventType, object? payload, object? scope = null)
+    /// <summary>
+    /// Готовый контекст события: payload хранится типизированно, без <see cref="object"/>.
+    /// Состояние мира передаётся как <see cref="object"/> — если нужен типизированный мир,
+    /// проект объявляет собственный контекст.
+    /// </summary>
+    /// <typeparam name="TEvent">Тип события (обычно структура).</typeparam>
+    public readonly struct EventContext<TEvent> : IFilterContext
+    {
+        /// <summary>Создаёт контекст события.</summary>
+        /// <param name="payload">Полезная нагрузка события.</param>
+        /// <param name="scope">Корень состояния проекта. Может быть <see langword="null"/>.</param>
+        public EventContext(TEvent payload, object? scope = null)
         {
-            if (eventType == null)
-            {
-                throw new ArgumentNullException(nameof(eventType));
-            }
-            return new FilterContext(eventType, payload, scope);
+            Payload = payload;
+            Scope = scope;
         }
 
-        private FilterContext(Type? eventType, object? payload, object? scope)
+        /// <summary>Полезная нагрузка события.</summary>
+        public TEvent Payload { get; }
+
+        /// <summary>Корень состояния проекта или <see langword="null"/>.</summary>
+        public object? Scope { get; }
+
+        /// <inheritdoc />
+        public Type EventType => typeof(TEvent);
+
+        /// <summary>Пытается получить корень состояния нужного типа.</summary>
+        public bool TryGetScope<T>(out T scope)
+        {
+            if (Scope is T typed)
+            {
+                scope = typed;
+                return true;
+            }
+            scope = default!;
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Контекст для универсального пути: редактор, отладка, динамические вызовы.
+    /// Payload и мир лежат как <see cref="object"/>, поэтому упаковка здесь ожидаема.
+    /// </summary>
+    public sealed class BoxedFilterContext : IFilterContext
+    {
+        /// <summary>Создаёт универсальный контекст.</summary>
+        /// <param name="eventType">Тип события или <see langword="null"/>.</param>
+        /// <param name="payload">Полезная нагрузка события.</param>
+        /// <param name="scope">Корень состояния проекта.</param>
+        public BoxedFilterContext(Type? eventType, object? payload, object? scope = null)
         {
             EventType = eventType;
             Payload = payload;
             Scope = scope;
         }
 
-        /// <summary>Тип события или <see langword="null"/> в режиме условий.</summary>
+        /// <inheritdoc />
         public Type? EventType { get; }
 
-        /// <summary>Полезная нагрузка события или <see langword="null"/>.</summary>
+        /// <summary>Полезная нагрузка события.</summary>
         public object? Payload { get; }
 
-        /// <summary>Корень состояния проекта-потребителя или <see langword="null"/>.</summary>
+        /// <summary>Корень состояния проекта.</summary>
         public object? Scope { get; }
 
-        /// <summary>Контекст связан с событием.</summary>
-        public bool HasEvent => EventType != null;
-
-        /// <summary>Пытается получить полезную нагрузку события нужного типа.</summary>
+        /// <summary>Пытается получить payload нужного типа.</summary>
         public bool TryGetPayload<T>(out T payload)
         {
             if (Payload is T typed)
