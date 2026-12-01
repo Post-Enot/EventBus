@@ -8,8 +8,7 @@ using System.Text;
 namespace PostEnot.Toolkits.EventManagement.Filtering
 {
     /// <summary>
-    /// Разрешённая функция фильтра: как она называется в языке, какой контекст принимает
-    /// и какие у неё параметры после контекста.
+    /// Разрешённая функция фильтра: имя, контекст, параметры после контекста и тип результата.
     /// </summary>
     public sealed class FilterMethodInfo
     {
@@ -20,6 +19,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             string? category,
             string[] aliases,
             Type? contextType,
+            Type returnType,
             Type[] parameterTypes)
         {
             Method = method;
@@ -28,6 +28,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             Category = category;
             Aliases = aliases;
             ContextType = contextType;
+            ReturnType = returnType;
             ParameterTypes = parameterTypes;
         }
 
@@ -55,6 +56,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         /// <summary>Функция принимает контекст первым параметром.</summary>
         public bool HasContext => ContextType != null;
 
+        /// <summary>Тип результата функции.</summary>
+        public Type ReturnType { get; }
+
         /// <summary>Типы параметров после контекста — столько аргументов ждёт выражение.</summary>
         public IReadOnlyList<Type> ParameterTypes { get; }
 
@@ -65,24 +69,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         public Type DeclaringType => Method.DeclaringType!;
 
         /// <summary>Подпись для редакторного окна.</summary>
-        public string Signature
-        {
-            get
-            {
-                var builder = new StringBuilder(Name);
-                builder.Append('(');
-                for (int i = 0; i < ParameterTypes.Count; i += 1)
-                {
-                    if (i > 0)
-                    {
-                        builder.Append(", ");
-                    }
-                    builder.Append(ParameterTypes[i].Name);
-                }
-                builder.Append(')');
-                return builder.ToString();
-            }
-        }
+        public string Signature => $"{Name}({ParametersOnly}): {ReturnType.Name}";
 
         /// <summary>Подпись с указанием контекста — для окна и подсказок.</summary>
         public string SignatureWithContext
@@ -90,7 +77,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             get
             {
                 string context = ContextType != null ? $"in {ContextType.Name}" : "без контекста";
-                return ParametersOnly.Length == 0 ? $"{Name}({context})" : $"{Name}({context}; {ParametersOnly})";
+                return ArgumentsOnly.Length == 0
+                    ? $"{Name}({context}): {ReturnType.Name}"
+                    : $"{Name}({context}; {ArgumentsOnly}): {ReturnType.Name}";
             }
         }
 
@@ -110,6 +99,8 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 return builder.ToString();
             }
         }
+
+        private string ArgumentsOnly => ParametersOnly;
 
         /// <inheritdoc />
         public override string ToString() => SignatureWithContext;

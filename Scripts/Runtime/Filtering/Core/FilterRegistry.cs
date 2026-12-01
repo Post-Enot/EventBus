@@ -16,6 +16,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     /// </remarks>
     public sealed class FilterRegistry
     {
+        /// <summary>Сколько параметров (без контекста) может быть у функции.</summary>
+        public const int MaxFunctionArguments = 6;
+
         private readonly List<FilterMethodInfo> _methods = new();
         private readonly Dictionary<string, List<FilterMethodInfo>> _methodsByName = new(StringComparer.OrdinalIgnoreCase);
         private readonly List<FilterDiagnostic> _scanDiagnostics = new();
@@ -261,9 +264,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 Report(diagnostics, $"Метод {location}: обобщённые функции не поддерживаются.");
                 return null;
             }
-            if (method.ReturnType != typeof(bool))
+            if (!IsSupportedType(method.ReturnType))
             {
-                Report(diagnostics, $"Метод {location}: функция фильтра должна возвращать bool.");
+                Report(
+                    diagnostics,
+                    $"Метод {location}: тип результата '{method.ReturnType.Name}' не поддерживается "
+                    + "(bool, int, uint, long, ulong, float, double, string, char).");
                 return null;
             }
 
@@ -307,7 +313,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     return null;
                 }
                 Type parameterType = parameter.ParameterType;
-                if (!IsSupportedParameterType(parameterType))
+                if (!IsSupportedType(parameterType))
                 {
                     Report(
                         diagnostics,
@@ -316,6 +322,14 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     return null;
                 }
                 parameterTypes[i - firstArgumentIndex] = parameterType;
+            }
+
+            if (parameterTypes.Length > MaxFunctionArguments)
+            {
+                Report(
+                    diagnostics,
+                    $"Метод {location}: больше {MaxFunctionArguments} параметров не поддерживается.");
+                return null;
             }
 
             FilterFunctionAttribute? attribute = method.GetCustomAttribute<FilterFunctionAttribute>();
@@ -333,10 +347,11 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 attribute?.Category,
                 attribute?.Aliases ?? Array.Empty<string>(),
                 contextType,
+                method.ReturnType,
                 parameterTypes);
         }
 
-        private static bool IsSupportedParameterType(Type type)
+        private static bool IsSupportedType(Type type)
             => (type == typeof(bool))
             || (type == typeof(int))
             || (type == typeof(uint))

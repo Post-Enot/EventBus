@@ -154,6 +154,21 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             _ => throw new InvalidOperationException($"Литерал {_kind} не является char.")
         };
 
+        /// <summary>Упакованное значение литерала — для построения константного thunk'а.</summary>
+        public object ToBoxedValue() => _kind switch
+        {
+            FilterLiteralKind.Bool => _bool,
+            FilterLiteralKind.Int => (int)_integer,
+            FilterLiteralKind.UInt => (uint)_integer,
+            FilterLiteralKind.Long => _integer,
+            FilterLiteralKind.ULong => unchecked((ulong)_integer),
+            FilterLiteralKind.Float => (float)_real,
+            FilterLiteralKind.Double => _real,
+            FilterLiteralKind.String => (string)_text!,
+            FilterLiteralKind.Char => (char)_integer,
+            _ => string.Empty
+        };
+
         /// <summary>
         /// Приводит литерал к типу параметра по правилам неявных расширяющих преобразований C#
         /// (сужений нет). Значение упаковывается один раз при связывании.

@@ -6,9 +6,8 @@ using System.Collections.Generic;
 namespace PostEnot.Toolkits.EventManagement.Filtering
 {
     /// <summary>
-    /// Проверка выражения без привязки к конкретному контексту: синтаксис, имена функций,
-    /// арность и приводимость литералов. Используется редактором, чтобы показывать ошибки
-    /// до запуска и не зависеть от типа события.
+    /// Проверка выражения без привязки к конкретному контексту: синтаксис, имена, арность,
+    /// совместимость типов аргументов и логический корень. Используется редактором.
     /// </summary>
     internal sealed class FilterValidator
     {
@@ -44,79 +43,87 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             FilterCallAst? root = FilterParser.Parse(tokens, diagnostics);
             if ((root != null) && !diagnostics.HasErrors)
             {
-                new FilterValidator(registry, diagnostics).Walk(root);
+                var validator = new FilterValidator(registry, diagnostics);
+                Type? type = validator.Walk(root);
+                if ((type != null) && (type != typeof(bool)))
+                {
+                    diagnostics.Error(
+                        FilterDiagnosticCodes.ExpectedBool,
+                        $"Выражение возвращает {type.Name}, а должно быть логическим.",
+                        root.Start,
+                        root.Length);
+                }
             }
             return diagnostics.Items;
         }
 
-        private void Walk(FilterCallAst call)
+        private Type? Walk(FilterCallAst call)
         {
             switch (call.Name)
             {
                 case "all":
                 case "any":
                 case "none":
-                    WalkBoolArguments(call);
-                    return;
+                    return WalkVariadic(call);
                 case "not":
-                    WalkNot(call);
-                    return;
+                    return WalkNot(call);
                 default:
-                    WalkMethod(call);
-                    return;
+                    return WalkMethod(call);
             }
         }
 
-        private void WalkBoolArguments(FilterCallAst call)
+        private Type? WalkVariadic(FilterCallAst call)
         {
             for (int i = 0; i < call.Arguments.Count; i += 1)
             {
-                FilterArgumentAst argument = call.Arguments[i];
-                if (argument.IsCall)
+                Type? type = WalkArgument(call, i);
+                if (type == null)
                 {
-                    Walk(argument.Call!);
-                    continue;
+                    return null;
                 }
-                if (argument.Literal.Kind != FilterLiteralKind.Bool)
+                if (type != typeof(bool))
                 {
                     _diagnostics.Error(
                         FilterDiagnosticCodes.ExpectedBool,
-                        $"Аргумент {i + 1} функции '{call.Name}' должен быть логическим.",
+                        $"Аргумент {i + 1} функции '{call.Name}' должен быть логическим, получен {type.Name}.",
                         call.Start,
                         call.Length);
+                    return null;
                 }
             }
+            return typeof(bool);
         }
 
-        private void WalkNot(FilterCallAst call)
+        private Type? WalkNot(FilterCallAst call)
         {
             if (call.Arguments.Count != 1)
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ArityMismatch,
-                    $"'{call.Name}' ждёт ровно 1 аргумент, передано {call.Arguments.Count}.",
+                    $"'not' ждёт ровно 1 аргумент, передано {call.Arguments.Count}.",
                     call.Start,
                     call.Length);
-                return;
+                return null;
             }
 
-            FilterArgumentAst argument = call.Arguments[0];
-            if (argument.IsCall)
+            Type? type = WalkArgument(call, 0);
+            if (type == null)
             {
-                Walk(argument.Call!);
-                return;
+                return null;
             }
-            if (argument.Literal.Kind != FilterLiteralKind.Bool)
+            if (type != typeof(bool))
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ExpectedBool,
-                    "Аргумент 'not' должен быть логическим.",
+                    $"'not' ждёт логическое значение, получен {type.Name}.",
                     call.Start,
                     call.Length);
+                return null;
             }
+            return typeof(bool);
         }
 
-        private void WalkMethod(FilterCallAst call)
+        private Type? WalkMethod(FilterCallAst call)
         {
             IReadOnlyList<FilterMethodInfo> candidates = _registry.GetMethods(call.Name);
             if (candidates.Count == 0)
@@ -128,61 +135,44 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     message += $" Возможно, вы имели в виду '{suggestion}'.";
                 }
                 _diagnostics.Error(FilterDiagnosticCodes.UnknownFunction, message, call.Start, call.Length);
-                return;
+                return null;
             }
 
-            var byArity = new List<FilterMethodInfo>();
-            for (int i = 0; i < candidates.Count; i += 1)
+            var argumentTypes = new Type[call.Arguments.Count];
+            for (int i = 0; i < call.Arguments.Count; i += 1)
             {
-                if (candidates[i].ArgumentCount == call.Arguments.Count)
+                Type? type = WalkArgument(call, i);
+                if (type == null)
                 {
-                    byArity.Add(candidates[i]);
+                    return null;
                 }
+                argumentTypes[i] = type;
             }
-            if (byArity.Count == 0)
+
+            FilterOverloadResolver.Result resolution = FilterOverloadResolver.Resolve(
+                candidates,
+                argumentTypes,
+                contextType: null);
+            if (resolution.Method == null)
             {
                 _diagnostics.Error(
-                    FilterDiagnosticCodes.ArityMismatch,
-                    $"Функция '{call.Name}' не принимает {call.Arguments.Count} аргумент(ов).",
+                    resolution.IsArityMismatch
+                        ? FilterDiagnosticCodes.ArityMismatch
+                        : FilterDiagnosticCodes.ArgumentType,
+                    $"Функция '{call.Name}': {resolution.Error}",
                     call.Start,
                     call.Length);
-                return;
+                return null;
             }
+            return resolution.Method.ReturnType;
+        }
 
-            string? error = null;
-            for (int c = 0; c < byArity.Count; c += 1)
-            {
-                FilterMethodInfo candidate = byArity[c];
-                bool matches = true;
-                for (int i = 0; i < call.Arguments.Count; i += 1)
-                {
-                    FilterArgumentAst argument = call.Arguments[i];
-                    if (argument.IsCall)
-                    {
-                        matches = false;
-                        error = $"Аргумент {i + 1} функции '{call.Name}' должен быть литералом: "
-                            + "комбинировать предикаты умеют только all/any/none/not.";
-                        break;
-                    }
-                    if (!argument.Literal.TryConvertTo(candidate.ParameterTypes[i], out _))
-                    {
-                        matches = false;
-                        error = $"Аргумент {i + 1} функции '{call.Name}': литерал {argument.Literal.Kind} "
-                            + $"не приводится к {candidate.ParameterTypes[i].Name}.";
-                        break;
-                    }
-                }
-                if (matches)
-                {
-                    return;
-                }
-            }
-
-            _diagnostics.Error(
-                FilterDiagnosticCodes.ArgumentType,
-                error ?? $"Не удалось подобрать перегрузку '{call.Name}' под литералы.",
-                call.Start,
-                call.Length);
+        private Type? WalkArgument(FilterCallAst call, int index)
+        {
+            FilterArgumentAst argument = call.Arguments[index];
+            return argument.IsCall
+                ? Walk(argument.Call!)
+                : FilterArgumentConversions.GetLiteralType(argument.Literal.Kind);
         }
     }
 }

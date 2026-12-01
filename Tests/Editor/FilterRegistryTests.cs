@@ -28,7 +28,16 @@ namespace PostEnot.EventBus.Editor.Tests
         public void Scan_ReportsNonPublicFunction() => Assert.That(HasDiagnostic("PrivateFunction"), Is.True);
 
         [Test]
-        public void Scan_ReportsWrongReturnType() => Assert.That(HasDiagnostic("WrongReturnType"), Is.True);
+        public void Scan_AcceptsIntReturnType()
+            => Assert.That(Registry.GetMethods("int_value"), Is.Not.Empty);
+
+        [Test]
+        public void Scan_ReportsUnsupportedReturnType()
+            => Assert.That(HasDiagnostic("UnsupportedReturnType"), Is.True);
+
+        [Test]
+        public void Scan_ReportsTooManyParameters()
+            => Assert.That(HasDiagnostic("TooManyParameters"), Is.True);
 
         [Test]
         public void Scan_ReportsGenericFunction() => Assert.That(HasDiagnostic("Generic"), Is.True);

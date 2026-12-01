@@ -128,7 +128,62 @@ namespace PostEnot.EventBus.Editor.Tests
         private static bool PrivateFunction(in TestContext context) => true;
 
         [FilterFunction]
-        public static int WrongReturnType(in TestContext context) => 0;
+        public static int IntValue(in TestContext context) => 0;
+
+        [FilterFunction]
+        public static object UnsupportedReturnType(in TestContext context) => null!;
+
+        [FilterFunction]
+        public static bool TooManyParameters(
+            in TestContext context,
+            int a1,
+            int a2,
+            int a3,
+            int a4,
+            int a5,
+            int a6,
+            int a7)
+            => true;
+
+        [FilterFunction]
+        public static int Count(in TestContext context) => context.Payload.Value;
+
+        [FilterFunction]
+        public static int Three(in TestContext context) => 3;
+
+        [FilterFunction]
+        public static int IntFortyTwo(in TestContext context) => 42;
+
+        [FilterFunction]
+        public static int Sum(in TestContext context, int left, int right) => left + right;
+
+        [FilterFunction]
+        public static string Name(in TestContext context) => "hello";
+
+        [FilterFunction]
+        public static double DoubleValue(in TestContext context) => 2.5;
+
+        [FilterFunction]
+        public static float FloatValue(in TestContext context) => 1.5f;
+
+        [FilterFunction]
+        public static char Marker(in TestContext context) => 'A';
+
+        [FilterFunction]
+        public static bool Gate(in TestContext context, bool flag) => flag;
+
+        [FilterFunction]
+        public static bool LongIsValue(in TestContext context, long value) => context.Payload.Value == value;
+
+        [FilterFunction]
+        public static bool DoubleIsValue(in TestContext context, double value) => Math.Abs(value - 2.5) < 0.001;
+
+        [FilterFunction]
+        public static bool DoublePositive(in TestContext context, double value) => value > 0.0;
+
+        [FilterFunction]
+        public static int ThrowingValue(in TestContext context)
+            => throw new InvalidOperationException("value-boom");
 
         [FilterFunction]
         public static bool Generic<T>(in TestContext context) => true;

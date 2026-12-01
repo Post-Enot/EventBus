@@ -13,7 +13,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     /// </summary>
     internal sealed class FilterTokenizer
     {
-        private const int MaxTokenCount = 512;
+        private const int MaxTokenCount = 2048;
         private const ulong MaxNegativeMagnitude = 9223372036854775808UL;
 
         private readonly string _source;

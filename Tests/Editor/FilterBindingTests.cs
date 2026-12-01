@@ -45,13 +45,13 @@ namespace PostEnot.EventBus.Editor.Tests
         }
 
         [Test]
-        public void CallArgumentToUserFunction_IsRejected()
+        public void CallIntoNonBooleanParameter_IsRejected()
         {
             FilterProgram<TestContext> program = FilterTestHost.Compile<TestContext>("value_is(always_true())");
 
             Assert.That(program.IsValid, Is.False);
             Assert.That(HasCode(program, FilterDiagnosticCodes.ArgumentType), Is.True);
-            Assert.That(Messages(program), Does.Contain("all/any/none/not"));
+            Assert.That(Messages(program), Does.Contain("Int32"));
         }
 
         [Test]

@@ -13,6 +13,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         /// <summary>Сколько аргументов может быть у одного вызова.</summary>
         public const int MaxArguments = 6;
 
+        /// <summary>Сколько аргументов может быть у all/any/none.</summary>
+        public const int MaxVariadicArguments = 256;
+
         /// <summary>Максимальная вложенность вызовов.</summary>
         public const int MaxDepth = 16;
 
@@ -58,6 +61,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             return diagnostics.HasErrors ? null : root;
         }
 
+        private static bool IsVariadic(string name)
+            => (name == "all") || (name == "any") || (name == "none");
+
         private FilterToken Current => _tokens[_index < _tokens.Count ? _index : _tokens.Count - 1];
 
         private FilterCallAst? ParseCall(int depth)
@@ -93,11 +99,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 while (true)
                 {
-                    if (call.Arguments.Count >= MaxArguments)
+                    int limit = IsVariadic(call.Name) ? MaxVariadicArguments : MaxArguments;
+                    if (call.Arguments.Count >= limit)
                     {
                         _diagnostics.Error(
                             FilterDiagnosticCodes.TooComplex,
-                            $"Больше {MaxArguments} аргументов у функции '{call.Name}'.",
+                            $"Больше {limit} аргументов у функции '{call.Name}'.",
                             name.Start,
                             name.Length);
                         return null;
