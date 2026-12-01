@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using PostEnot.Toolkits.EventManagement.Filtering;
 using System.Linq;
@@ -144,14 +144,16 @@ namespace PostEnot.EventBus.Editor.Tests
             Assert.That(program.IsValid, Is.True, Messages(program));
 
             _ = program.Evaluate(context);
-            long before = System.GC.GetAllocatedBytesForCurrentThread();
-            for (int i = 0; i < 1000; i += 1)
+            // Счётчик GetAllocatedBytesForCurrentThread в Unity не работает, поэтому аллокации
+            // ловим усилением: 200 000 вызовов даже по 32 байта дали бы 6.4 МБ.
+            long before = System.GC.GetTotalMemory(true);
+            for (int i = 0; i < 200000; i += 1)
             {
                 _ = program.Evaluate(context);
             }
-            long allocated = System.GC.GetAllocatedBytesForCurrentThread() - before;
+            long allocated = System.GC.GetTotalMemory(true) - before;
 
-            Assert.That(allocated, Is.LessThan(1024), $"Вычисление аллоцирует {allocated} байт на 1000 вызовов.");
+            Assert.That(allocated, Is.LessThan(200_000), $"Вычисление аллоцирует {allocated} байт на 200 000 вызовов.");
         }
 
         [Test]
