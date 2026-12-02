@@ -447,8 +447,7 @@ gate(sum(1, 2))
 Поле `FilterExpression` в инспекторе:
 
 - **подсвеченное превью** под полем: функции, встроенные, литералы и неизвестные имена разными цветами (тот же токенайзер, что у компилятора, поэтому подсветка не расходится с языком);
-- **подсказка по каретке**: `Tab` подставляет найденную функцию, `↑`/`↓` листают варианты, `Esc` закрывает; если каретка внутри имени функции или сразу после её `(`, показывается сигнатура и описание;
-- **контекстное меню** на подписи поля: Copy / Paste / Clear;
+- **штатное поведение инспектора**: поле привязано к `SerializedProperty` (`BindProperty`), поэтому работают Undo, mixed value и контекстное меню свойства;
 - **проверка с учётом контекста**, если на поле стоит атрибут:
 
 ```csharp
@@ -465,7 +464,7 @@ private FilterExpression startFilter = new();
 Обратная совместимость полная — из 0.2.0 ничего не удалено. Добавлены:
 
 - `TypedEvent.EventType` — тип выбранного события;
-- `FilterContextAttribute` — контекст для проверки и автодополнения поля;
+- `FilterContextAttribute` — контекст для проверки поля;
 - `FilterHighlighting` — разбор выражения на фрагменты подсветки;
 - функции фильтра могут возвращать примитивы, а не только `bool`; аргументами могут быть вложенные вызовы;
 - пространство имён `PostEnot.Toolkits.EventManagement.Filtering`: `IFilterContext`, `EventContext<TEvent>`, `BoxedFilterContext`, `FilterRegistry`, `FilterCompiler`, `FilterProgram<TContext>`, `FilterChannel<TContext>`, `FilterRuntime`, `FilterExpression`, `[FilterFunction]`.

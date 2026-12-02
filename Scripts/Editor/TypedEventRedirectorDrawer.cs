@@ -27,7 +27,6 @@ namespace PostEnot.Toolkits.EventManagement.Editor
             Type? eventType = GetEventType(redirectorProperty.managedReferenceValue);
             var redirectorField = new PropertyField();
             redirectorField.BindProperty(redirectorProperty);
-            redirectorField.AddToClassList(BaseField<int>.alignedFieldUssClassName);
             var picker = new TypedEventTypePopupField
             {
                 label = "Event Type"
@@ -36,12 +35,14 @@ namespace PostEnot.Toolkits.EventManagement.Editor
             UpdateRedirectorDisplaying(redirectorField, eventType);
             picker.RegisterValueChangedCallback(context =>
             {
-                if (redirectorProperty.managedReferenceValue is ITypedEventRedirector previous)
-                {
-                    previous.ClearCallbacks();
-                }
+                SerializedObject serializedObject = redirectorProperty.serializedObject;
+                serializedObject.Update();
+                ITypedEventRedirector? previous = redirectorProperty.managedReferenceValue as ITypedEventRedirector;
                 redirectorProperty.managedReferenceValue = TypedEventUtility.CreateTypedEventRedirector(context.newValue);
-                redirectorProperty.serializedObject.ApplyModifiedProperties();
+                serializedObject.ApplyModifiedProperties();
+                // Старый адаптер уже не сериализуется, поэтому чистим его после Apply:
+                // не портим состояние, из которого Undo восстанавливает прежний адаптер.
+                previous?.ClearCallbacks();
                 redirectorField.MarkDirtyRepaint();
                 UpdateRedirectorDisplaying(redirectorField, context.newValue);
             });

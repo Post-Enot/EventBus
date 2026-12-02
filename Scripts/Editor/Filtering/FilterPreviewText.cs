@@ -2,9 +2,7 @@
 
 using System.Collections.Generic;
 using System.Text;
-using PostEnot.Toolkits.EventManagement.Filtering;
 using UnityEditor;
-using UnityEngine;
 
 namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 {
@@ -14,7 +12,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
         /// <summary>Строит текст с тегами цвета по классам подсветки.</summary>
         public static string Build(string? source, FilterRegistry? registry)
         {
-            if (string.IsNullOrEmpty(source))
+            if (source == null || source.Length == 0)
             {
                 return string.Empty;
             }
@@ -71,13 +69,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             {
                 return fragment;
             }
-            if (fragment[fragment.Length - 1] != quote)
+            if (fragment[^1] != quote)
             {
                 // Литерал не закрыт — показываем как есть, но без интерпретации.
                 return $"<noparse>{fragment}</noparse>";
             }
 
-            string inner = fragment.Substring(1, fragment.Length - 2);
+            string inner = fragment[1..^1];
             return inner.Length == 0
                 ? fragment
                 : $"{quote}<noparse>{inner}</noparse>{quote}";

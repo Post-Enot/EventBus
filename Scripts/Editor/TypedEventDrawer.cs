@@ -23,6 +23,8 @@ namespace PostEnot.Toolkits.EventManagement.Editor
             {
                 label = property.displayName
             };
+            // Колонка метки: инспектор выставляет её только полям с этим классом на момент построения.
+            picker.AddToClassList(BaseField<Type>.alignedFieldUssClassName);
             picker.SetValueWithoutNotify(GetEventType(sourceProperty.managedReferenceValue)!);
             picker.RegisterValueChangedCallback(context =>
             {

@@ -356,7 +356,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     {
                         return ReportRange(text, start);
                     }
-                    magnitude = (magnitude << 1) | (ulong)(digits[i] - '0');
+                    magnitude = (magnitude << 1) | (uint)(digits[i] - '0');
                 }
             }
             else if (!ulong.TryParse(digits, NumberStyles.Integer, CultureInfo.InvariantCulture, out magnitude))
