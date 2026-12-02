@@ -1,7 +1,6 @@
 ﻿#nullable enable
 
 using System;
-using System.Collections.Generic;
 using System.Reflection;
 using PostEnot.Toolkits.EventManagement.Filtering;
 using UnityEditor;
@@ -12,13 +11,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 {
     /// <summary>
     /// Поле выражения фильтра: подсвеченное превью, справка и автодополнение по каретке
-    /// (Tab/↑↓), палитра функций, примеры и проверка под контекст поля.
+    /// (Tab/↑↓) и проверка под контекст поля.
     /// </summary>
     [CustomPropertyDrawer(typeof(FilterExpression))]
     internal sealed class FilterExpressionDrawer : PropertyDrawer
     {
         private const int MaxHintItems = 8;
-        private const int MaxExamples = 6;
 
         private SerializedProperty? _textProperty;
         private TextField? _field;
@@ -44,19 +42,14 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 value = _textProperty?.stringValue ?? string.Empty
             };
             _field.style.minHeight = 56.0f;
+            _field.AddToClassList("unity-base-field__aligned");
+            _field.Q<Label>(className: "unity-base-field__label")
+                ?.AddManipulator(new ContextualMenuManipulator(OnContextMenu));
             _field.RegisterValueChangedCallback(OnFieldValueChanged);
             _field.RegisterCallback<KeyDownEvent>(OnFieldKeyDown, TrickleDown.TrickleDown);
             _field.RegisterCallback<KeyUpEvent>(_ => UpdateHint(), TrickleDown.TrickleDown);
             _field.RegisterCallback<MouseUpEvent>(_ => UpdateHint(), TrickleDown.TrickleDown);
             root.Add(_field);
-
-            VisualElement actions = new();
-            actions.style.flexDirection = FlexDirection.Row;
-            actions.style.marginTop = 2.0f;
-            actions.Add(CreateActionButton("Functions", OpenFunctionMenu));
-            actions.Add(CreateActionButton("Examples", OpenExamplesMenu));
-            actions.Add(CreateActionButton("Console", () => FilterEditorUtility.OpenConsole(_field?.value ?? string.Empty)));
-            root.Add(actions);
 
             _preview = new Label { enableRichText = true };
             _preview.style.whiteSpace = WhiteSpace.Normal;
@@ -319,61 +312,25 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             Refresh(text, safeCaret);
         }
 
-        private void OpenFunctionMenu()
+        private void OnContextMenu(ContextualMenuPopulateEvent menuEvent)
         {
-            GenericMenu menu = new();
-            IReadOnlyList<FilterMethodInfo> methods = FilterEditorUtility.Registry.Methods;
-            int added = 0;
-            for (int i = 0; i < methods.Count; i += 1)
-            {
-                FilterMethodInfo method = methods[i];
-                if (!IsApplicableTo(method, _contextType))
-                {
-                    continue;
-                }
-                string category = string.IsNullOrEmpty(method.Category) ? string.Empty : $"{method.Category}/";
-                FilterMethodInfo captured = method;
-                menu.AddItem(
-                    new GUIContent($"{category}{method.SignatureWithContext}"),
-                    false,
-                    () => InsertAtCaret(captured.ArgumentCount == 0 ? $"{captured.Name}()" : $"{captured.Name}("));
-                added += 1;
-            }
-            if (added == 0)
-            {
-                menu.AddDisabledItem(new GUIContent("No functions"));
-            }
-            menu.DropDown(MenuPosition());
+            menuEvent.menu.AppendAction("Copy", _ => CopyToClipboard());
+            menuEvent.menu.AppendAction("Paste", _ => PasteFromClipboard());
+            menuEvent.menu.AppendAction("Clear", _ => SetText(string.Empty, 0));
         }
 
-        private void OpenExamplesMenu()
-        {
-            GenericMenu menu = new();
-            IReadOnlyList<string> examples = FilterEditorUtility.SuggestExamples(
-                FilterEditorUtility.Registry,
-                _contextType,
-                MaxExamples);
-            for (int i = 0; i < examples.Count; i += 1)
-            {
-                string example = examples[i];
-                menu.AddItem(new GUIContent(example), false, () => SetText(example, example.Length));
-            }
-            if (examples.Count == 0)
-            {
-                menu.AddDisabledItem(new GUIContent("No examples"));
-            }
-            menu.DropDown(MenuPosition());
-        }
+        private void CopyToClipboard() => EditorGUIUtility.systemCopyBuffer = _field?.value ?? string.Empty;
 
-        private Rect MenuPosition()
+        private void PasteFromClipboard()
         {
-            if (_field == null)
+            string clipboard = EditorGUIUtility.systemCopyBuffer;
+            if (string.IsNullOrEmpty(clipboard) || (_field == null))
             {
-                return new Rect(0.0f, 0.0f, 0.0f, 0.0f);
+                return;
             }
-            Rect bound = _field.worldBound;
-            Vector2 screen = GUIUtility.GUIToScreenPoint(bound.position);
-            return new Rect(screen.x, screen.y + bound.height, bound.width, 0.0f);
+            string text = _field.value ?? string.Empty;
+            int caret = Math.Clamp(_field.cursorIndex, 0, text.Length);
+            SetText(text.Insert(caret, clipboard), caret + clipboard.Length);
         }
 
         private Type? ResolveContextType()
@@ -389,24 +346,6 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 return null;
             }
             return attribute.ContextType;
-        }
-
-        private static bool IsApplicableTo(FilterMethodInfo method, Type? contextType)
-        {
-            if (contextType == null)
-            {
-                return true;
-            }
-            return (method.ContextType == null)
-                || (method.ContextType == contextType)
-                || (method.ContextType == typeof(IFilterContext));
-        }
-
-        private static Button CreateActionButton(string text, Action onClick)
-        {
-            Button button = new(onClick) { text = text };
-            button.style.marginRight = 4.0f;
-            return button;
         }
     }
 }

@@ -1,33 +1,22 @@
-#nullable enable
+﻿#nullable enable
 
 using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
-using UnityEditor;
 using UnityEngine;
 
 namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 {
-    /// <summary>Общее состояние редакторных инструментов фильтра: реестр, проверка, примеры.</summary>
+    /// <summary>Общее состояние редакторных инструментов фильтра: реестр и проверка.</summary>
     internal static class FilterEditorUtility
     {
         private static FilterRegistry? _registry;
 
-        /// <summary>Реестр, собранный сканированием загруженных сборок. Сбрасывается кнопкой «Обновить».</summary>
+        /// <summary>Реестр, собранный сканированием загруженных сборок.</summary>
         public static FilterRegistry Registry => _registry ??= CreateRegistry();
 
-        /// <summary>Сбрасывает кэш реестра и возвращает новый.</summary>
-        public static FilterRegistry Rescan()
-        {
-            _registry = null;
-            return Registry;
-        }
-
-        /// <summary>Открывает окно консоли с подставленным выражением.</summary>
-        public static void OpenConsole(string expression) => FilterConsoleWindow.Show(expression);
-
-        /// <summary>Склеивает диагностики в один текст для HelpBox и окна.</summary>
+        /// <summary>Склеивает диагностики в один текст для HelpBox.</summary>
         public static string FormatDiagnostics(IReadOnlyList<FilterDiagnostic> diagnostics)
         {
             if ((diagnostics == null) || (diagnostics.Count == 0))
@@ -67,9 +56,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             {
                 MethodInfo? compile = typeof(FilterCompiler).GetMethod(
                     nameof(FilterCompiler.Compile),
-                    BindingFlags.Public | BindingFlags.Static);
+                    BindingFlags.Public | BindingFlags.Static,
+                    null,
+                    new[] { typeof(string), typeof(FilterRegistry) },
+                    null);
                 object? program = compile?.MakeGenericMethod(contextType)
-                    .Invoke(null, new object?[] { expression, registry, null });
+                    .Invoke(null, new object?[] { expression, registry });
                 if (program == null)
                 {
                     return new FilterValidationResult(FilterCompiler.Validate(expression, registry), true);
@@ -93,171 +85,6 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             }
         }
 
-        /// <summary>
-        /// Готовые примеры под текущий реестр и контекст: одиночные вызовы, комбинация через all,
-        /// вызов со значением. Нужны, чтобы понять язык без чтения README.
-        /// </summary>
-        public static IReadOnlyList<string> SuggestExamples(FilterRegistry registry, Type? contextType, int limit = 6)
-        {
-            List<FilterMethodInfo> zeroArgumentBools = new();
-            List<FilterMethodInfo> zeroArgumentValues = new();
-            List<FilterMethodInfo> oneArgument = new();
-
-            IReadOnlyList<FilterMethodInfo> methods = registry.Methods;
-            for (int i = 0; i < methods.Count; i += 1)
-            {
-                FilterMethodInfo method = methods[i];
-                if (!IsApplicableTo(method, contextType))
-                {
-                    continue;
-                }
-                if (method.ArgumentCount == 0)
-                {
-                    if (method.ReturnType == typeof(bool))
-                    {
-                        zeroArgumentBools.Add(method);
-                    }
-                    else
-                    {
-                        zeroArgumentValues.Add(method);
-                    }
-                }
-                else if (method.ArgumentCount == 1)
-                {
-                    oneArgument.Add(method);
-                }
-            }
-
-            List<string> examples = new();
-            for (int i = 0; (i < zeroArgumentBools.Count) && (examples.Count < limit); i += 1)
-            {
-                examples.Add($"{zeroArgumentBools[i].Name}()");
-            }
-            if ((zeroArgumentBools.Count >= 2) && (examples.Count < limit))
-            {
-                examples.Add($"all({zeroArgumentBools[0].Name}(), {zeroArgumentBools[1].Name}())");
-            }
-            if ((zeroArgumentBools.Count >= 2) && (examples.Count < limit))
-            {
-                examples.Add($"any({zeroArgumentBools[0].Name}(), {zeroArgumentBools[1].Name}())");
-            }
-            for (int i = 0; (i < oneArgument.Count) && (examples.Count < limit); i += 1)
-            {
-                FilterMethodInfo method = oneArgument[i];
-                string argument = method.ParameterTypes[0] == typeof(string) ? "\"text\"" : "1";
-                examples.Add($"{method.Name}({argument})");
-            }
-            if ((zeroArgumentValues.Count >= 1) && (oneArgument.Count >= 1) && (examples.Count < limit))
-            {
-                FilterMethodInfo value = zeroArgumentValues[0];
-                for (int i = 0; i < oneArgument.Count; i += 1)
-                {
-                    FilterMethodInfo method = oneArgument[i];
-                    if (method.ParameterTypes[0] != value.ReturnType)
-                    {
-                        continue;
-                    }
-                    examples.Add($"{method.Name}({value.Name}())");
-                    break;
-                }
-            }
-            return examples;
-        }
-
-        /// <summary>
-        /// Пробует собрать выражение под каждый известный тип события и универсальный контекст.
-        /// Возвращает строки вида «Gameplay/ItemTaken: применимо» — для окна и drawer'а.
-        /// </summary>
-        public static IReadOnlyList<string> DescribeApplicability(string expression, FilterRegistry registry)
-        {
-            List<string> lines = new();
-            if (string.IsNullOrWhiteSpace(expression) || (registry == null))
-            {
-                return lines;
-            }
-
-            MethodInfo? compile = typeof(FilterCompiler).GetMethod(
-                nameof(FilterCompiler.Compile),
-                BindingFlags.Public | BindingFlags.Static);
-            if (compile == null)
-            {
-                return lines;
-            }
-
-            IReadOnlyList<Type> eventTypes = registry.EventTypes;
-            for (int i = 0; i < eventTypes.Count; i += 1)
-            {
-                Type eventType = eventTypes[i];
-                Type contextType = typeof(EventContext<>).MakeGenericType(eventType);
-                lines.Add(Describe(compile, contextType, expression, registry, registry.GetEventName(eventType)));
-            }
-
-            lines.Add(DescribeUniversal(expression, registry));
-            return lines;
-        }
-
-        private static string Describe(
-            MethodInfo compile,
-            Type contextType,
-            string expression,
-            FilterRegistry registry,
-            string label)
-        {
-            try
-            {
-                object? program = compile.MakeGenericMethod(contextType)
-                    .Invoke(null, new object?[] { expression, registry, null });
-                return $"{label}: {DescribeProgram(program)}";
-            }
-            catch (Exception exception)
-            {
-                return $"{label}: failed to validate ({exception.GetType().Name})";
-            }
-        }
-
-        private static string DescribeUniversal(string expression, FilterRegistry registry)
-        {
-            try
-            {
-                FilterProgram<BoxedFilterContext> program = FilterCompiler.Compile<BoxedFilterContext>(
-                    expression,
-                    registry);
-                return $"universal context: {DescribeProgram(program)}";
-            }
-            catch (Exception exception)
-            {
-                return $"universal context: failed to validate ({exception.GetType().Name})";
-            }
-        }
-
-        private static string DescribeProgram(object? program)
-        {
-            if (program == null)
-            {
-                return "no result";
-            }
-
-            Type type = program.GetType();
-            bool hasErrors = (bool)(type.GetProperty("HasErrors")?.GetValue(program) ?? true);
-            bool isApplicable = (bool)(type.GetProperty("IsApplicable")?.GetValue(program) ?? false);
-            if (hasErrors)
-            {
-                return "error";
-            }
-            return isApplicable ? "applicable" : "not applicable";
-        }
-
-        private static bool IsApplicableTo(FilterMethodInfo method, Type? contextType)
-        {
-            if (contextType == null)
-            {
-                return true;
-            }
-            return (method.ContextType == null)
-                || (method.ContextType == contextType)
-                || (method.ContextType == typeof(IFilterContext));
-        }
-
         private static FilterRegistry CreateRegistry()
         {
             FilterRegistry registry = new();
@@ -273,9 +100,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             }
             if (errors > 0)
             {
-                Debug.LogWarning(
-                    $"Filters: {errors} method(s) with [FilterFunction] were not registered. "
-                    + "See Tools/PostEnot/Event Filters for details.");
+                Debug.LogWarning($"Filters: {errors} method(s) with [FilterFunction] were not registered.");
             }
             return registry;
         }
