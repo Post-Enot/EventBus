@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -10,8 +10,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     /// и вызывает подписчиков. Контекст передаётся по <c>in</c>, без упаковки.
     /// </summary>
     /// <typeparam name="TContext">Тип контекста, под который компилируются выражения.</typeparam>
-    public sealed class FilterChannel<TContext> : IDisposable
-        where TContext : IFilterContext
+    public sealed class FilterChannel<TContext> : IDisposable where TContext : IFilterContext
     {
         #region Inner
         private sealed class Binding : IDisposable

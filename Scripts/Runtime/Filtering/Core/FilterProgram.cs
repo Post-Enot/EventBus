@@ -10,8 +10,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     /// Экземпляр неизменяемый; вычисление не аллоцирует, если контекст и функции типизированы.
     /// </summary>
     /// <typeparam name="TContext">Тип контекста, под который связаны функции.</typeparam>
-    public sealed class FilterProgram<TContext>
-        where TContext : IFilterContext
+    public sealed class FilterProgram<TContext> where TContext : IFilterContext
     {
         internal FilterProgram(
             string source,
@@ -41,16 +40,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
         /// <summary>Исходный текст выражения.</summary>
         public string Source { get; }
-
         /// <summary>Диагностики компиляции.</summary>
         public IReadOnlyList<FilterDiagnostic> Diagnostics => _diagnostics;
-
         /// <summary>В выражении есть ошибки.</summary>
         public bool HasErrors { get; }
-
         /// <summary>Программу можно вычислять.</summary>
         public bool IsValid => !HasErrors && (_predicate != null);
-
         /// <summary>
         /// Для данного типа контекста не нашлось ни одной подходящей функции:
         /// это не ошибка выражения, а его неприменимость к этому событию.

@@ -1,24 +1,10 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Globalization;
 
 namespace PostEnot.Toolkits.EventManagement.Filtering
 {
-    /// <summary>Вид литерала языка фильтров — как одноимённые примитивы C#.</summary>
-    public enum FilterLiteralKind
-    {
-        Bool,
-        Int,
-        UInt,
-        Long,
-        ULong,
-        Float,
-        Double,
-        String,
-        Char
-    }
-
     /// <summary>
     /// Литерал выражения: число, строка, символ или <c>true</c>/<c>false</c>.
     /// Единственное, что язык позволяет писать, кроме имён функций.

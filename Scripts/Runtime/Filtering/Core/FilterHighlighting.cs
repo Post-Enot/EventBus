@@ -1,54 +1,10 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
 
 namespace PostEnot.Toolkits.EventManagement.Filtering
 {
-    /// <summary>Класс фрагмента выражения для подсветки.</summary>
-    public enum FilterHighlightClass
-    {
-        /// <summary>Пробелы и прочий текст между токенами.</summary>
-        Plain,
-        /// <summary>Функция проекта.</summary>
-        Function,
-        /// <summary>Встроенная функция: all, any, none, not.</summary>
-        Builtin,
-        /// <summary>Литерал: число, строка, символ, true/false.</summary>
-        Literal,
-        /// <summary>Скобки и запятые.</summary>
-        Punctuation,
-        /// <summary>Имя, которого нет среди функций.</summary>
-        Unknown
-    }
-
-    /// <summary>Фрагмент текста выражения с классом подсветки.</summary>
-    public readonly struct FilterHighlightSpan
-    {
-        /// <summary>Создаёт фрагмент.</summary>
-        /// <param name="start">Начало в исходном тексте.</param>
-        /// <param name="length">Длина фрагмента.</param>
-        /// <param name="highlightClass">Класс подсветки.</param>
-        public FilterHighlightSpan(int start, int length, FilterHighlightClass highlightClass)
-        {
-            Start = start;
-            Length = length;
-            HighlightClass = highlightClass;
-        }
-
-        /// <summary>Начало в исходном тексте.</summary>
-        public int Start { get; }
-
-        /// <summary>Длина фрагмента.</summary>
-        public int Length { get; }
-
-        /// <summary>Класс подсветки.</summary>
-        public FilterHighlightClass HighlightClass { get; }
-
-        /// <inheritdoc />
-        public override string ToString() => $"{HighlightClass}[{Start}..{Start + Length})";
-    }
-
     /// <summary>
     /// Разбивает текст выражения на фрагменты с классами подсветки. Используется редакторным
     /// превью; разбор — тот же токенайзер, что у компилятора, поэтому подсветка не расходится с языком.

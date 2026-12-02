@@ -2,17 +2,6 @@
 
 namespace PostEnot.Toolkits.EventManagement.Filtering
 {
-    /// <summary>Вид лексемы языка фильтров.</summary>
-    internal enum FilterTokenKind
-    {
-        End,
-        Identifier,
-        Literal,
-        LeftParen,
-        RightParen,
-        Comma
-    }
-
     /// <summary>Лексема выражения: вид, текст, место в строке и разобранный литерал.</summary>
     internal readonly struct FilterToken
     {
@@ -31,13 +20,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         }
 
         public FilterTokenKind Kind { get; }
-
         public string Text { get; }
-
         public int Start { get; }
-
         public int Length { get; }
-
         public FilterLiteral Literal { get; }
 
         public static FilterToken Create(FilterTokenKind kind, string text, int start, int length)

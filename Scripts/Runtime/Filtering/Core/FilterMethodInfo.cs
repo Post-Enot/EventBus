@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -34,40 +34,28 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
         /// <summary>Имя, под которым функция доступна в выражении.</summary>
         public string Name { get; }
-
         /// <summary>Имя C#-метода.</summary>
         public string DisplayName => Method.Name;
-
         /// <summary>Метод, реализующий функцию.</summary>
         public MethodInfo Method { get; }
-
         /// <summary>Описание из атрибута.</summary>
         public string? Description { get; }
-
         /// <summary>Категория из атрибута.</summary>
         public string? Category { get; }
-
         /// <summary>Дополнительные имена.</summary>
         public IReadOnlyList<string> Aliases { get; }
-
         /// <summary>Тип первого параметра-контекста или <see langword="null"/> для контекст-свободной функции.</summary>
         public Type? ContextType { get; }
-
         /// <summary>Функция принимает контекст первым параметром.</summary>
         public bool HasContext => ContextType != null;
-
         /// <summary>Тип результата функции.</summary>
         public Type ReturnType { get; }
-
         /// <summary>Типы параметров после контекста — столько аргументов ждёт выражение.</summary>
         public IReadOnlyList<Type> ParameterTypes { get; }
-
         /// <summary>Сколько аргументов принимает функция в выражении.</summary>
         public int ArgumentCount => ParameterTypes.Count;
-
         /// <summary>Тип, в котором объявлен метод.</summary>
         public Type DeclaringType => Method.DeclaringType!;
-
         /// <summary>Подпись для редакторного окна.</summary>
         public string Signature => $"{Name}({ParametersOnly}): {ReturnType.Name}";
 

@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -6,77 +6,6 @@ using PostEnot.Toolkits.EventManagement.Filtering;
 
 namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 {
-    /// <summary>Откуда взялся кандидат автодополнения.</summary>
-    public enum FilterCompletionKind
-    {
-        Function,
-        Builtin,
-        Literal
-    }
-
-    /// <summary>Кандидат автодополнения.</summary>
-    public readonly struct FilterCompletionItem
-    {
-        public FilterCompletionItem(
-            string name,
-            string signature,
-            string? description,
-            FilterCompletionKind kind,
-            int argumentCount)
-        {
-            Name = name;
-            Signature = signature;
-            Description = description;
-            Kind = kind;
-            ArgumentCount = argumentCount;
-        }
-
-        public string Name { get; }
-
-        public string Signature { get; }
-
-        public string? Description { get; }
-
-        public FilterCompletionKind Kind { get; }
-
-        public int ArgumentCount { get; }
-    }
-
-    /// <summary>Что подставлять и какие есть варианты.</summary>
-    public readonly struct FilterCompletionResult
-    {
-        public static readonly FilterCompletionResult Empty = new(0, 0, Array.Empty<FilterCompletionItem>());
-
-        public FilterCompletionResult(int replaceStart, int replaceLength, IReadOnlyList<FilterCompletionItem> items)
-        {
-            ReplaceStart = replaceStart;
-            ReplaceLength = replaceLength;
-            Items = items;
-        }
-
-        public int ReplaceStart { get; }
-
-        public int ReplaceLength { get; }
-
-        public IReadOnlyList<FilterCompletionItem> Items { get; }
-
-        public bool HasItems => Items.Count > 0;
-    }
-
-    /// <summary>Результат подстановки кандидата.</summary>
-    public readonly struct FilterCompletionApply
-    {
-        public FilterCompletionApply(string text, int caret)
-        {
-            Text = text;
-            Caret = caret;
-        }
-
-        public string Text { get; }
-
-        public int Caret { get; }
-    }
-
     /// <summary>
     /// Автодополнение и справка по каретке. Чистая логика без UIElements — покрывается тестами.
     /// </summary>

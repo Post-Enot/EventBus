@@ -10,8 +10,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     /// Узел выражения — thunk <c>Func&lt;TContext, T&gt;</c>, поэтому аргументом функции
     /// может быть и литерал, и другой вызов любого поддерживаемого типа.
     /// </summary>
-    internal sealed class FilterBinder<TContext>
-        where TContext : IFilterContext
+    internal sealed class FilterBinder<TContext> where TContext : IFilterContext
     {
         #region Inner
         private enum VariadicKind
@@ -19,6 +18,18 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             All,
             Any,
             None
+        }
+
+        private readonly struct BoundNode
+        {
+            public BoundNode(Type type, object thunk)
+            {
+                Type = type;
+                Thunk = thunk;
+            }
+
+            public Type Type { get; }
+            public object Thunk { get; }
         }
         #endregion
 
@@ -29,12 +40,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             _logger = logger;
         }
 
+        /// <summary>Для этого контекста нашлась хотя бы одна подходящая функция на каждый вызов.</summary>
+        public bool IsApplicable { get; private set; } = true;
+
         private readonly FilterRegistry _registry;
         private readonly FilterDiagnostics _diagnostics;
         private readonly ILogger? _logger;
-
-        /// <summary>Для этого контекста нашлась хотя бы одна подходящая функция на каждый вызов.</summary>
-        public bool IsApplicable { get; private set; } = true;
 
         public Func<TContext, bool>? Bind(FilterCallAst root)
         {
@@ -53,19 +64,6 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 return null;
             }
             return (Func<TContext, bool>)node.Value.Thunk;
-        }
-
-        private readonly struct BoundNode
-        {
-            public BoundNode(Type type, object thunk)
-            {
-                Type = type;
-                Thunk = thunk;
-            }
-
-            public Type Type { get; }
-
-            public object Thunk { get; }
         }
 
         private BoundNode? BindCall(FilterCallAst call) => call.Name switch

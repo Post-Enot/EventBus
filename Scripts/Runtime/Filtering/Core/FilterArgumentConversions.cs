@@ -12,7 +12,27 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     /// </summary>
     internal static class FilterArgumentConversions
     {
-        private static readonly Dictionary<(Type From, Type To), MethodInfo> Widening = CreateWideningMap();
+        private static readonly Dictionary<(Type From, Type To), MethodInfo> Widening = new()
+        {
+            [(typeof(int), typeof(long))] = Get(nameof(IntToLong)),
+            [(typeof(int), typeof(float))] = Get(nameof(IntToFloat)),
+            [(typeof(int), typeof(double))] = Get(nameof(IntToDouble)),
+            [(typeof(uint), typeof(long))] = Get(nameof(UIntToLong)),
+            [(typeof(uint), typeof(ulong))] = Get(nameof(UIntToULong)),
+            [(typeof(uint), typeof(float))] = Get(nameof(UIntToFloat)),
+            [(typeof(uint), typeof(double))] = Get(nameof(UIntToDouble)),
+            [(typeof(long), typeof(float))] = Get(nameof(LongToFloat)),
+            [(typeof(long), typeof(double))] = Get(nameof(LongToDouble)),
+            [(typeof(ulong), typeof(float))] = Get(nameof(ULongToFloat)),
+            [(typeof(ulong), typeof(double))] = Get(nameof(ULongToDouble)),
+            [(typeof(char), typeof(int))] = Get(nameof(CharToInt)),
+            [(typeof(char), typeof(uint))] = Get(nameof(CharToUInt)),
+            [(typeof(char), typeof(long))] = Get(nameof(CharToLong)),
+            [(typeof(char), typeof(ulong))] = Get(nameof(CharToULong)),
+            [(typeof(char), typeof(float))] = Get(nameof(CharToFloat)),
+            [(typeof(char), typeof(double))] = Get(nameof(CharToDouble)),
+            [(typeof(float), typeof(double))] = Get(nameof(FloatToDouble))
+        };
 
         /// <summary>Допустимо ли неявное расширяющее преобразование (или совпадение типов).</summary>
         public static bool CanConvert(Type from, Type to)
@@ -86,32 +106,6 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             FilterLiteralKind.Char => typeof(char),
             _ => typeof(object)
         };
-
-        private static Dictionary<(Type, Type), MethodInfo> CreateWideningMap()
-        {
-            Dictionary<(Type, Type), MethodInfo> map = new()
-            {
-                [(typeof(int), typeof(long))] = Get(nameof(IntToLong)),
-                [(typeof(int), typeof(float))] = Get(nameof(IntToFloat)),
-                [(typeof(int), typeof(double))] = Get(nameof(IntToDouble)),
-                [(typeof(uint), typeof(long))] = Get(nameof(UIntToLong)),
-                [(typeof(uint), typeof(ulong))] = Get(nameof(UIntToULong)),
-                [(typeof(uint), typeof(float))] = Get(nameof(UIntToFloat)),
-                [(typeof(uint), typeof(double))] = Get(nameof(UIntToDouble)),
-                [(typeof(long), typeof(float))] = Get(nameof(LongToFloat)),
-                [(typeof(long), typeof(double))] = Get(nameof(LongToDouble)),
-                [(typeof(ulong), typeof(float))] = Get(nameof(ULongToFloat)),
-                [(typeof(ulong), typeof(double))] = Get(nameof(ULongToDouble)),
-                [(typeof(char), typeof(int))] = Get(nameof(CharToInt)),
-                [(typeof(char), typeof(uint))] = Get(nameof(CharToUInt)),
-                [(typeof(char), typeof(long))] = Get(nameof(CharToLong)),
-                [(typeof(char), typeof(ulong))] = Get(nameof(CharToULong)),
-                [(typeof(char), typeof(float))] = Get(nameof(CharToFloat)),
-                [(typeof(char), typeof(double))] = Get(nameof(CharToDouble)),
-                [(typeof(float), typeof(double))] = Get(nameof(FloatToDouble))
-            };
-            return map;
-        }
 
         private static MethodInfo Get(string name)
             => typeof(FilterArgumentConversions).GetMethod(name, BindingFlags.NonPublic | BindingFlags.Static)!;

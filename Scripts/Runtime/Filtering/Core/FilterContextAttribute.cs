@@ -15,13 +15,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         /// <param name="contextType">Тип, реализующий <see cref="IFilterContext"/>.</param>
         /// <exception cref="ArgumentNullException"><paramref name="contextType"/> равен <see langword="null"/>.</exception>
         public FilterContextAttribute(Type contextType)
-        {
-            ContextType = contextType ?? throw new ArgumentNullException(nameof(contextType));
-        }
+            => ContextType = contextType ?? throw new ArgumentNullException(nameof(contextType));
 
         /// <summary>Тип контекста поля.</summary>
         public Type ContextType { get; }
-
         /// <summary>Тип действительно реализует <see cref="IFilterContext"/>.</summary>
         public bool IsValid => typeof(IFilterContext).IsAssignableFrom(ContextType);
     }
