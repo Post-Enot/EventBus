@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -65,7 +65,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 return string.Empty;
             }
 
-            var builder = new StringBuilder();
+            StringBuilder builder = new();
             for (int i = 0; i < diagnostics.Count; i += 1)
             {
                 FilterDiagnostic diagnostic = diagnostics[i];
@@ -73,7 +73,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 {
                     builder.Append('\n');
                 }
-                builder.Append(diagnostic.Severity == FilterSeverity.Error ? "Ошибка: " : "Предупреждение: ");
+                builder.Append(diagnostic.Severity == FilterSeverity.Error ? "Error: " : "Warning: ");
                 builder.Append(diagnostic.Message);
             }
             return builder.ToString();
@@ -110,7 +110,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 bool isApplicable = (bool)(programType.GetProperty("IsApplicable")?.GetValue(program) ?? true);
                 if (hasErrors)
                 {
-                    var diagnostics = programType.GetProperty("Diagnostics")?.GetValue(program)
+                    IReadOnlyList<FilterDiagnostic>? diagnostics = programType.GetProperty("Diagnostics")?.GetValue(program)
                         as IReadOnlyList<FilterDiagnostic>;
                     return new FilterValidationResult(diagnostics ?? Array.Empty<FilterDiagnostic>(), isApplicable);
                 }
@@ -118,7 +118,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             }
             catch (Exception exception)
             {
-                Debug.LogWarning($"Фильтры: не удалось проверить выражение под {contextType.Name}: {exception.Message}");
+                Debug.LogWarning($"Filters: failed to validate the expression for {contextType.Name}: {exception.Message}");
                 return new FilterValidationResult(FilterCompiler.Validate(expression, registry), true);
             }
         }
@@ -129,9 +129,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
         /// </summary>
         public static IReadOnlyList<string> SuggestExamples(FilterRegistry registry, Type? contextType, int limit = 6)
         {
-            var zeroArgumentBools = new List<FilterMethodInfo>();
-            var zeroArgumentValues = new List<FilterMethodInfo>();
-            var oneArgument = new List<FilterMethodInfo>();
+            List<FilterMethodInfo> zeroArgumentBools = new();
+            List<FilterMethodInfo> zeroArgumentValues = new();
+            List<FilterMethodInfo> oneArgument = new();
 
             IReadOnlyList<FilterMethodInfo> methods = registry.Methods;
             for (int i = 0; i < methods.Count; i += 1)
@@ -158,7 +158,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 }
             }
 
-            var examples = new List<string>();
+            List<string> examples = new();
             for (int i = 0; (i < zeroArgumentBools.Count) && (examples.Count < limit); i += 1)
             {
                 examples.Add($"{zeroArgumentBools[i].Name}()");
@@ -200,7 +200,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
         /// </summary>
         public static IReadOnlyList<string> DescribeApplicability(string expression, FilterRegistry registry)
         {
-            var lines = new List<string>();
+            List<string> lines = new();
             if (string.IsNullOrWhiteSpace(expression) || (registry == null))
             {
                 return lines;
@@ -241,7 +241,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             }
             catch (Exception exception)
             {
-                return $"{label}: не удалось проверить ({exception.GetType().Name})";
+                return $"{label}: failed to validate ({exception.GetType().Name})";
             }
         }
 
@@ -252,11 +252,11 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 FilterProgram<BoxedFilterContext> program = FilterCompiler.Compile<BoxedFilterContext>(
                     expression,
                     registry);
-                return $"универсальный контекст: {DescribeProgram(program)}";
+                return $"universal context: {DescribeProgram(program)}";
             }
             catch (Exception exception)
             {
-                return $"универсальный контекст: не удалось проверить ({exception.GetType().Name})";
+                return $"universal context: failed to validate ({exception.GetType().Name})";
             }
         }
 
@@ -264,7 +264,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
         {
             if (program == null)
             {
-                return "нет результата";
+                return "no result";
             }
 
             Type type = program.GetType();
@@ -272,9 +272,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             bool isApplicable = (bool)(type.GetProperty("IsApplicable")?.GetValue(program) ?? false);
             if (hasErrors)
             {
-                return "ошибка";
+                return "error";
             }
-            return isApplicable ? "применимо" : "не применимо";
+            return isApplicable ? "applicable" : "not applicable";
         }
 
         private static bool IsApplicableTo(FilterMethodInfo method, Type? contextType)
@@ -290,7 +290,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 
         private static FilterRegistry CreateRegistry()
         {
-            var registry = new FilterRegistry();
+            FilterRegistry registry = new();
             IReadOnlyList<FilterDiagnostic> diagnostics = registry.ScanAppDomain();
 
             int errors = 0;
@@ -304,8 +304,8 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             if (errors > 0)
             {
                 Debug.LogWarning(
-                    $"Фильтры: {errors} метод(ов) с [FilterFunction] не зарегистрированы. "
-                    + "Подробности — в окне Tools/PostEnot/Event Filters.");
+                    $"Filters: {errors} method(s) with [FilterFunction] were not registered. "
+                    + "See Tools/PostEnot/Event Filters for details.");
             }
             return registry;
         }

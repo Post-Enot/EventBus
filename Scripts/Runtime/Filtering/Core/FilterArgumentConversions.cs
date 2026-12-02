@@ -89,7 +89,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
         private static Dictionary<(Type, Type), MethodInfo> CreateWideningMap()
         {
-            var map = new Dictionary<(Type, Type), MethodInfo>
+            Dictionary<(Type, Type), MethodInfo> map = new()
             {
                 [(typeof(int), typeof(long))] = Get(nameof(IntToLong)),
                 [(typeof(int), typeof(float))] = Get(nameof(IntToFloat)),

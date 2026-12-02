@@ -7,6 +7,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     /// <summary>Компиляция текста выражения в <see cref="FilterProgram{TContext}"/>.</summary>
     public static class FilterCompiler
     {
+        /// <summary>Компилирует выражение без логгера исключений.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="registry"/> равен <see langword="null"/>.</exception>
+        public static FilterProgram<TContext> Compile<TContext>(string? source, FilterRegistry registry)
+            where TContext : IFilterContext
+            => Compile<TContext>(source, registry, null);
+
         /// <summary>
         /// Разбирает и связывает выражение под конкретный тип контекста.
         /// Ошибки не бросаются: они складываются в диагностику программы, а сама программа
@@ -20,7 +26,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         public static FilterProgram<TContext> Compile<TContext>(
             string? source,
             FilterRegistry registry,
-            ILogger? logger = null)
+            ILogger? logger)
             where TContext : IFilterContext
         {
             if (registry == null)
@@ -29,12 +35,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             }
 
             string text = source ?? string.Empty;
-            var diagnostics = new FilterDiagnostics();
+            FilterDiagnostics diagnostics = new();
             if (string.IsNullOrWhiteSpace(text))
             {
                 diagnostics.Error(
                     FilterDiagnosticCodes.EmptyExpression,
-                    "Выражение пустое: нужна хотя бы одна функция.",
+                    "The expression is empty: at least one function call is required.",
                     0,
                     text.Length);
                 return new FilterProgram<TContext>(text, null, diagnostics.Items, isApplicable: false, logger);
@@ -47,7 +53,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
             if ((root != null) && !diagnostics.HasErrors)
             {
-                var binder = new FilterBinder<TContext>(registry, diagnostics, logger);
+                FilterBinder<TContext> binder = new(registry, diagnostics, logger);
                 predicate = binder.Bind(root);
                 isApplicable = binder.IsApplicable;
             }

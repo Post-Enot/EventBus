@@ -40,7 +40,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             get
             {
-                var names = new List<string>(_methods.Count);
+                List<string> names = new(_methods.Count);
                 for (int i = 0; i < _methods.Count; i += 1)
                 {
                     names.Add(_methods[i].Name);
@@ -60,7 +60,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 throw new ArgumentNullException(nameof(assembly));
             }
 
-            var diagnostics = new List<FilterDiagnostic>();
+            List<FilterDiagnostic> diagnostics = new();
             Type[] types = GetTypes(assembly);
             for (int i = 0; i < types.Length; i += 1)
             {
@@ -106,7 +106,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         /// </summary>
         public IReadOnlyList<FilterDiagnostic> ScanAppDomain()
         {
-            var diagnostics = new List<FilterDiagnostic>();
+            List<FilterDiagnostic> diagnostics = new();
 #pragma warning disable UAC0005 // AppDomain-перебор нужен только как удобство редактора/тестов; в рантайме вызывается явный Scan(Assembly).
             Assembly[] assemblies = AppDomain.CurrentDomain.GetAssemblies();
 #pragma warning restore UAC0005
@@ -210,7 +210,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     diagnostics.Add(new FilterDiagnostic(
                         FilterSeverity.Error,
                         FilterDiagnosticCodes.DuplicateFunction,
-                        $"Функция '{info.SignatureWithContext}' уже объявлена в {existing[i].DeclaringType.Name}.",
+                        $"Function '{info.SignatureWithContext}' is already declared in {existing[i].DeclaringType.Name}.",
                         0,
                         0));
                     return;
@@ -256,19 +256,19 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
             if (!method.IsPublic || !method.IsStatic)
             {
-                Report(diagnostics, $"Метод {location}: функция фильтра должна быть public static.");
+                Report(diagnostics, $"Method {location}: a filter function must be public static.");
                 return null;
             }
             if (method.IsGenericMethodDefinition || method.ContainsGenericParameters)
             {
-                Report(diagnostics, $"Метод {location}: обобщённые функции не поддерживаются.");
+                Report(diagnostics, $"Method {location}: generic functions are not supported.");
                 return null;
             }
             if (!IsSupportedType(method.ReturnType))
             {
                 Report(
                     diagnostics,
-                    $"Метод {location}: тип результата '{method.ReturnType.Name}' не поддерживается "
+                    $"Method {location}: return type '{method.ReturnType.Name}' is not supported "
                     + "(bool, int, uint, long, ulong, float, double, string, char).");
                 return null;
             }
@@ -290,7 +290,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 {
                     if (first.IsOut || (isByRef && !first.IsIn))
                     {
-                        Report(diagnostics, $"Метод {location}: контекст нельзя передавать через ref или out (используйте in).");
+                        Report(diagnostics, $"Method {location}: the context cannot be passed by ref or out (use in).");
                         return null;
                     }
                     contextType = parameterType;
@@ -298,18 +298,18 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 }
             }
 
-            var parameterTypes = new Type[parameters.Length - firstArgumentIndex];
+            Type[] parameterTypes = new Type[parameters.Length - firstArgumentIndex];
             for (int i = firstArgumentIndex; i < parameters.Length; i += 1)
             {
                 ParameterInfo parameter = parameters[i];
                 if (parameter.ParameterType.IsByRef || parameter.IsOut)
                 {
-                    Report(diagnostics, $"Метод {location}: параметр '{parameter.Name}' не может быть ref/out.");
+                    Report(diagnostics, $"Method {location}: parameter '{parameter.Name}' cannot be ref/out.");
                     return null;
                 }
                 if (parameter.GetCustomAttribute<ParamArrayAttribute>() != null)
                 {
-                    Report(diagnostics, $"Метод {location}: params-массивы не поддерживаются.");
+                    Report(diagnostics, $"Method {location}: params arrays are not supported.");
                     return null;
                 }
                 Type parameterType = parameter.ParameterType;
@@ -317,7 +317,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 {
                     Report(
                         diagnostics,
-                        $"Метод {location}: тип параметра '{parameterType.Name}' не поддерживается "
+                        $"Method {location}: parameter type '{parameterType.Name}' is not supported "
                         + "(bool, int, uint, long, ulong, float, double, string, char).");
                     return null;
                 }
@@ -328,7 +328,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 Report(
                     diagnostics,
-                    $"Метод {location}: больше {MaxFunctionArguments} параметров не поддерживается.");
+                    $"Method {location}: more than {MaxFunctionArguments} parameters are not supported.");
                 return null;
             }
 
@@ -336,7 +336,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             string name = attribute?.Name ?? FilterNaming.ToSnakeCase(method.Name);
             if (!IsValidName(name))
             {
-                Report(diagnostics, $"Метод {location}: '{name}' не годится как имя функции.");
+                Report(diagnostics, $"Method {location}: '{name}' is not a valid function name.");
                 return null;
             }
 
@@ -400,7 +400,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             }
             catch (ReflectionTypeLoadException exception)
             {
-                var types = new List<Type>();
+                List<Type> types = new();
                 for (int i = 0; i < exception.Types.Length; i += 1)
                 {
                     Type? type = exception.Types[i];

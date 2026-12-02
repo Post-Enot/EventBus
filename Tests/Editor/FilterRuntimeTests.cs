@@ -136,7 +136,7 @@ namespace PostEnot.EventBus.Editor.Tests
 
             bus.Invoke(new TestEvent(5));
 
-            Assert.That(calls, Is.EqualTo(0), "Функция под другой контекст не должна срабатывать.");
+            Assert.That(calls, Is.EqualTo(0), "A function for another context must not fire.");
         }
 
         [Test]

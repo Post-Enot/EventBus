@@ -115,7 +115,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 return null;
             }
 
-            var genericArguments = new Type[2 + method.ArgumentCount];
+            Type[] genericArguments = new Type[2 + method.ArgumentCount];
             genericArguments[0] = typeof(TContext);
             genericArguments[1] = method.ReturnType;
             for (int i = 0; i < method.ArgumentCount; i += 1)
@@ -124,7 +124,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             }
 
             MethodInfo closed = wrapper.MakeGenericMethod(genericArguments);
-            var parameters = new object?[1 + argumentThunks.Length];
+            object?[] parameters = new object?[1 + argumentThunks.Length];
             parameters[0] = callback;
             Array.Copy(argumentThunks, 0, parameters, 1, argumentThunks.Length);
             return closed.Invoke(null, parameters);
@@ -142,10 +142,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 6 => typeof(FilterContextCallback<,,,,,>),
                 7 => typeof(FilterContextCallback<,,,,,,>),
                 8 => typeof(FilterContextCallback<,,,,,,,>),
-                _ => throw new InvalidOperationException($"Слишком много параметров: {arity}.")
+                _ => throw new InvalidOperationException($"Too many parameters: {arity}.")
             };
 
-            var parameters = new Type[arity];
+            Type[] parameters = new Type[arity];
             parameters[0] = contextType;
             parameters[1] = returnType;
             for (int i = 0; i < argumentTypes.Count; i += 1)
@@ -172,10 +172,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 6 => typeof(Func<,,,,,>),
                 7 => typeof(Func<,,,,,,>),
                 8 => typeof(Func<,,,,,,,>),
-                _ => throw new InvalidOperationException($"Слишком много параметров: {arity}.")
+                _ => throw new InvalidOperationException($"Too many parameters: {arity}.")
             };
 
-            var parameters = new Type[arity];
+            Type[] parameters = new Type[arity];
             for (int i = 0; i < argumentTypes.Count; i += 1)
             {
                 parameters[i] = argumentTypes[i];

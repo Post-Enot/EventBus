@@ -63,13 +63,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         /// <param name="registry">Реестр функций; может быть <see langword="null"/> — тогда все имена неопознаны.</param>
         public static IReadOnlyList<FilterHighlightSpan> Describe(string? source, FilterRegistry? registry)
         {
-            var spans = new List<FilterHighlightSpan>();
+            List<FilterHighlightSpan> spans = new();
             if (string.IsNullOrEmpty(source))
             {
                 return spans;
             }
 
-            var diagnostics = new FilterDiagnostics();
+            FilterDiagnostics diagnostics = new();
             List<FilterToken> tokens = FilterTokenizer.Tokenize(source, diagnostics);
 
             int position = 0;

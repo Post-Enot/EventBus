@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -13,16 +13,14 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     internal sealed class FilterBinder<TContext>
         where TContext : IFilterContext
     {
+        #region Inner
         private enum VariadicKind
         {
             All,
             Any,
             None
         }
-
-        private readonly FilterRegistry _registry;
-        private readonly FilterDiagnostics _diagnostics;
-        private readonly ILogger? _logger;
+        #endregion
 
         public FilterBinder(FilterRegistry registry, FilterDiagnostics diagnostics, ILogger? logger)
         {
@@ -30,6 +28,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             _diagnostics = diagnostics;
             _logger = logger;
         }
+
+        private readonly FilterRegistry _registry;
+        private readonly FilterDiagnostics _diagnostics;
+        private readonly ILogger? _logger;
 
         /// <summary>Для этого контекста нашлась хотя бы одна подходящая функция на каждый вызов.</summary>
         public bool IsApplicable { get; private set; } = true;
@@ -45,7 +47,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ExpectedBool,
-                    "Выражение должно быть логическим: корнем может быть только функция, возвращающая bool.",
+                    "The expression must be boolean: only a function returning bool can be the root.",
                     root.Start,
                     root.Length);
                 return null;
@@ -66,26 +68,18 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             public object Thunk { get; }
         }
 
-        private BoundNode? BindCall(FilterCallAst call)
+        private BoundNode? BindCall(FilterCallAst call) => call.Name switch
         {
-            switch (call.Name)
-            {
-                case "all":
-                    return BindVariadic(call, VariadicKind.All);
-                case "any":
-                    return BindVariadic(call, VariadicKind.Any);
-                case "none":
-                    return BindVariadic(call, VariadicKind.None);
-                case "not":
-                    return BindNot(call);
-                default:
-                    return BindMethod(call);
-            }
-        }
+            "all" => BindVariadic(call, VariadicKind.All),
+            "any" => BindVariadic(call, VariadicKind.Any),
+            "none" => BindVariadic(call, VariadicKind.None),
+            "not" => BindNot(call),
+            _ => BindMethod(call),
+        };
 
         private BoundNode? BindVariadic(FilterCallAst call, VariadicKind kind)
         {
-            var children = new List<Func<TContext, bool>>(call.Arguments.Count);
+            List<Func<TContext, bool>> children = new(call.Arguments.Count);
             for (int i = 0; i < call.Arguments.Count; i += 1)
             {
                 BoundNode? node = BindArgument(call, i);
@@ -97,8 +91,8 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 {
                     _diagnostics.Error(
                         FilterDiagnosticCodes.ExpectedBool,
-                        $"Аргумент {i + 1} функции '{call.Name}' должен быть логическим, "
-                        + $"получен {node.Value.Type.Name}.",
+                        $"Argument {i + 1} of '{call.Name}' must be boolean, "
+                        + $"got {node.Value.Type.Name}.",
                         call.Start,
                         call.Length);
                     return null;
@@ -152,7 +146,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ArityMismatch,
-                    $"'{call.Name}' ждёт ровно 1 аргумент, передано {call.Arguments.Count}.",
+                    $"'{call.Name}' expects exactly 1 argument, got {call.Arguments.Count}.",
                     call.Start,
                     call.Length);
                 return null;
@@ -167,7 +161,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ExpectedBool,
-                    $"'not' ждёт логическое значение, получен {child.Value.Type.Name}.",
+                    $"'not' expects a boolean value, got {child.Value.Type.Name}.",
                     call.Start,
                     call.Length);
                 return null;
@@ -196,18 +190,18 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             IReadOnlyList<FilterMethodInfo> candidates = _registry.GetMethods(call.Name);
             if (candidates.Count == 0)
             {
-                string message = $"Неизвестная функция '{call.Name}'.";
+                string message = $"Unknown function '{call.Name}'.";
                 string? suggestion = FilterNaming.Suggest(call.Name, _registry.FunctionNames);
                 if (suggestion != null)
                 {
-                    message += $" Возможно, вы имели в виду '{suggestion}'.";
+                    message += $" Did you mean '{suggestion}'?";
                 }
                 _diagnostics.Error(FilterDiagnosticCodes.UnknownFunction, message, call.Start, call.Length);
                 return null;
             }
 
-            var nodes = new BoundNode[call.Arguments.Count];
-            var argumentTypes = new Type[call.Arguments.Count];
+            BoundNode[] nodes = new BoundNode[call.Arguments.Count];
+            Type[] argumentTypes = new Type[call.Arguments.Count];
             for (int i = 0; i < call.Arguments.Count; i += 1)
             {
                 BoundNode? node = BindArgument(call, i);
@@ -234,14 +228,14 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     resolution.IsArityMismatch
                         ? FilterDiagnosticCodes.ArityMismatch
                         : FilterDiagnosticCodes.ArgumentType,
-                    $"Функция '{call.Name}': {resolution.Error}",
+                    $"Function '{call.Name}': {resolution.Error}",
                     call.Start,
                     call.Length);
                 return null;
             }
 
             FilterMethodInfo method = resolution.Method;
-            var thunks = new object?[method.ArgumentCount];
+            object?[] thunks = new object?[method.ArgumentCount];
             for (int i = 0; i < method.ArgumentCount; i += 1)
             {
                 Type parameterType = method.ParameterTypes[i];
@@ -254,7 +248,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 {
                     _diagnostics.Error(
                         FilterDiagnosticCodes.ArgumentType,
-                        $"Аргумент {i + 1}: {nodes[i].Type.Name} не приводится к {parameterType.Name}.",
+                        $"Argument {i + 1}: {nodes[i].Type.Name} is not convertible to {parameterType.Name}.",
                         call.Start,
                         call.Length);
                     return null;
@@ -267,7 +261,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.InvalidFunctionSignature,
-                    $"Не удалось связать вызов '{method.SignatureWithContext}'.",
+                    $"Failed to bind the call '{method.SignatureWithContext}'.",
                     call.Start,
                     call.Length);
                 return null;

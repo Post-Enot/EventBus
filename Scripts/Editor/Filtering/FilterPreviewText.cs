@@ -1,5 +1,6 @@
-﻿#nullable enable
+#nullable enable
 
+using System.Collections.Generic;
 using System.Text;
 using PostEnot.Toolkits.EventManagement.Filtering;
 using UnityEditor;
@@ -18,8 +19,8 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 return string.Empty;
             }
 
-            var spans = FilterHighlighting.Describe(source, registry);
-            var builder = new StringBuilder(source.Length + (spans.Count * 24));
+            IReadOnlyList<FilterHighlightSpan> spans = FilterHighlighting.Describe(source, registry);
+            StringBuilder builder = new(source.Length + (spans.Count * 24));
             for (int i = 0; i < spans.Count; i += 1)
             {
                 FilterHighlightSpan span = spans[i];

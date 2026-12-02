@@ -76,7 +76,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             get
             {
-                string context = ContextType != null ? $"in {ContextType.Name}" : "без контекста";
+                string context = ContextType != null ? $"in {ContextType.Name}" : "no context";
                 return ArgumentsOnly.Length == 0
                     ? $"{Name}({context}): {ReturnType.Name}"
                     : $"{Name}({context}; {ArgumentsOnly}): {ReturnType.Name}";
@@ -87,7 +87,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             get
             {
-                var builder = new StringBuilder();
+                StringBuilder builder = new();
                 for (int i = 0; i < ParameterTypes.Count; i += 1)
                 {
                     if (i > 0)

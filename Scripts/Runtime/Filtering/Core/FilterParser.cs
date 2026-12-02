@@ -31,13 +31,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
         public static FilterCallAst? Parse(IReadOnlyList<FilterToken> tokens, FilterDiagnostics diagnostics)
         {
-            var parser = new FilterParser(tokens, diagnostics);
+            FilterParser parser = new(tokens, diagnostics);
             FilterToken first = parser.Current;
             if (first.Kind == FilterTokenKind.End)
             {
                 diagnostics.Error(
                     FilterDiagnosticCodes.EmptyExpression,
-                    "Выражение пустое: нужна хотя бы одна функция.",
+                    "The expression is empty: at least one function call is required.",
                     first.Start,
                     0);
                 return null;
@@ -46,7 +46,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 diagnostics.Error(
                     FilterDiagnosticCodes.RootNotCall,
-                    "Выражение должно быть вызовом функции: is_book().",
+                    "The expression must be a function call, e.g. is_book().",
                     first.Start,
                     first.Length);
                 return null;
@@ -73,7 +73,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.TooComplex,
-                    $"Слишком глубокая вложенность вызовов: максимум {MaxDepth}.",
+                    $"Call nesting is too deep: the limit is {MaxDepth}.",
                     name.Start,
                     name.Length);
                 return null;
@@ -82,14 +82,14 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ExpectedOperand,
-                    "Ожидалось имя функции.",
+                    "A function name was expected.",
                     name.Start,
                     name.Length);
                 return null;
             }
 
             _index += 1;
-            var call = new FilterCallAst(name.Text, name.Start, name.Length);
+            FilterCallAst call = new(name.Text, name.Start, name.Length);
             if (!Expect(FilterTokenKind.LeftParen))
             {
                 return null;
@@ -104,7 +104,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     {
                         _diagnostics.Error(
                             FilterDiagnosticCodes.TooComplex,
-                            $"Больше {limit} аргументов у функции '{call.Name}'.",
+                            $"Function '{call.Name}' takes at most {limit} arguments.",
                             name.Start,
                             name.Length);
                         return null;
@@ -146,14 +146,14 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 case FilterTokenKind.End:
                     _diagnostics.Error(
                         FilterDiagnosticCodes.UnexpectedEnd,
-                        "Выражение оборвалось: ожидался аргумент функции.",
+                        "The expression ended unexpectedly: an argument was expected.",
                         token.Start,
                         0);
                     return null;
                 default:
                     _diagnostics.Error(
                         FilterDiagnosticCodes.ExpectedOperand,
-                        $"Ожидался литерал или вызов функции, найдено '{token.Text}'.",
+                        $"A literal or a function call was expected, found '{token.Text}'.",
                         token.Start,
                         token.Length);
                     return null;
@@ -180,7 +180,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.UnexpectedEnd,
-                    $"Выражение оборвалось: ожидалось {expected}.",
+                    $"The expression ended unexpectedly: {expected} was expected.",
                     token.Start,
                     0);
             }
@@ -188,7 +188,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ExpectedToken,
-                    $"Ожидалось {expected}, найдено '{token.Text}'.",
+                    $"Expected {expected}, found '{token.Text}'.",
                     token.Start,
                     token.Length);
             }
@@ -204,7 +204,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             }
             _diagnostics.Error(
                 FilterDiagnosticCodes.UnexpectedToken,
-                $"Лишний текст после выражения: '{token.Text}'.",
+                $"Unexpected text after the expression: '{token.Text}'.",
                 token.Start,
                 token.Length);
         }

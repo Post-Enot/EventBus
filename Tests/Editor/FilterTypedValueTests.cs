@@ -1,4 +1,4 @@
-#nullable enable
+﻿#nullable enable
 
 using PostEnot.Toolkits.EventManagement.Filtering;
 using System.Linq;
@@ -153,7 +153,7 @@ namespace PostEnot.EventBus.Editor.Tests
             }
             long allocated = System.GC.GetTotalMemory(true) - before;
 
-            Assert.That(allocated, Is.LessThan(200_000), $"Вычисление аллоцирует {allocated} байт на 200 000 вызовов.");
+            Assert.That(allocated, Is.LessThan(200_000), $"Evaluation allocates {allocated} bytes per 200 000 calls.");
         }
 
         [Test]

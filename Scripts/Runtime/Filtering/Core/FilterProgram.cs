@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -13,10 +13,6 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     public sealed class FilterProgram<TContext>
         where TContext : IFilterContext
     {
-        private readonly Func<TContext, bool>? _predicate;
-        private readonly ILogger? _logger;
-        private readonly FilterDiagnostic[] _diagnostics;
-
         internal FilterProgram(
             string source,
             Func<TContext, bool>? predicate,
@@ -38,6 +34,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             }
             HasErrors = hasErrors;
         }
+
+        private readonly Func<TContext, bool>? _predicate;
+        private readonly ILogger? _logger;
+        private readonly FilterDiagnostic[] _diagnostics;
 
         /// <summary>Исходный текст выражения.</summary>
         public string Source { get; }
@@ -77,6 +77,6 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         }
 
         /// <inheritdoc />
-        public override string ToString() => IsValid ? Source : $"{Source} (невалидно)";
+        public override string ToString() => IsValid ? Source : $"{Source} (invalid)";
     }
 }

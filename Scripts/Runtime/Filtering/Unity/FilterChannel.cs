@@ -13,11 +13,24 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     public sealed class FilterChannel<TContext> : IDisposable
         where TContext : IFilterContext
     {
-        private readonly FilterRegistry _registry;
-        private readonly ILogger? _logger;
-        private readonly List<Binding> _bindings = new();
-        private Action? _unsubscribe;
-        private bool _isDisposed;
+        #region Inner
+        private sealed class Binding : IDisposable
+        {
+            public Binding(FilterProgram<TContext> program, Action callback)
+            {
+                Program = program;
+                Callback = callback;
+            }
+
+            public FilterProgram<TContext> Program { get; }
+
+            public Action Callback { get; }
+
+            public bool IsDisposed { get; private set; }
+
+            public void Dispose() => IsDisposed = true;
+        }
+        #endregion
 
         internal FilterChannel(FilterRegistry registry, ILogger? logger)
         {
@@ -27,6 +40,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
         /// <summary>Сколько выражений подписано на канал.</summary>
         public int Count => _bindings.Count;
+
+        private readonly FilterRegistry _registry;
+        private readonly ILogger? _logger;
+        private readonly List<Binding> _bindings = new();
+        private Action? _unsubscribe;
+        private bool _isDisposed;
 
         /// <summary>Компилирует выражение под этот контекст; ошибки — в диагностике программы.</summary>
         public FilterProgram<TContext> Bind(string expression)
@@ -48,7 +67,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             }
 
             FilterProgram<TContext> program = Bind(expression);
-            var binding = new Binding(program, callback);
+            Binding binding = new(program, callback);
             _bindings.Add(binding);
             return binding;
         }
@@ -92,22 +111,5 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         }
 
         internal void SetUnsubscribe(Action unsubscribe) => _unsubscribe = unsubscribe;
-
-        private sealed class Binding : IDisposable
-        {
-            public Binding(FilterProgram<TContext> program, Action callback)
-            {
-                Program = program;
-                Callback = callback;
-            }
-
-            public FilterProgram<TContext> Program { get; }
-
-            public Action Callback { get; }
-
-            public bool IsDisposed { get; private set; }
-
-            public void Dispose() => IsDisposed = true;
-        }
     }
 }

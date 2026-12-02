@@ -30,7 +30,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
         /// <summary>Открывает окно с подставленным выражением.</summary>
         public static FilterConsoleWindow Show(string expression)
         {
-            var window = GetWindow<FilterConsoleWindow>("Фильтры событий");
+            FilterConsoleWindow window = GetWindow<FilterConsoleWindow>("Event Filters");
             window.minSize = new Vector2(760.0f, 440.0f);
             window._expression = expression ?? string.Empty;
             window.Show();
@@ -51,15 +51,15 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
         private void DrawToolbar(FilterRegistry registry)
         {
             EditorGUILayout.BeginHorizontal(EditorStyles.toolbar);
-            GUILayout.Label($"Функции: {registry.Methods.Count}", EditorStyles.miniLabel);
-            GUILayout.Label($"События: {registry.EventTypes.Count}", EditorStyles.miniLabel);
-            if (GUILayout.Button("Обновить", EditorStyles.toolbarButton, GUILayout.Width(74.0f)))
+            GUILayout.Label($"Functions: {registry.Methods.Count}", EditorStyles.miniLabel);
+            GUILayout.Label($"Events: {registry.EventTypes.Count}", EditorStyles.miniLabel);
+            if (GUILayout.Button("Refresh", EditorStyles.toolbarButton, GUILayout.Width(74.0f)))
             {
                 _ = FilterEditorUtility.Rescan();
             }
             GUILayout.FlexibleSpace();
             GUILayout.Label(
-                $"Ошибок сканирования: {registry.ScanDiagnostics.Count}",
+                $"Scan issues: {registry.ScanDiagnostics.Count}",
                 EditorStyles.miniLabel);
             EditorGUILayout.EndHorizontal();
         }
@@ -79,7 +79,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                     continue;
                 }
                 string category = string.IsNullOrEmpty(method.Category) ? string.Empty : $"[{method.Category}] ";
-                var content = new GUIContent(
+                GUIContent content = new(
                     $"{category}{method.SignatureWithContext}",
                     method.Description ?? method.DisplayName);
                 if (GUILayout.Button(content, EditorStyles.miniButton))
@@ -89,7 +89,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             }
 
             EditorGUILayout.Space(4.0f);
-            EditorGUILayout.LabelField("Ошибки сканирования", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Scan issues", EditorStyles.boldLabel);
             IReadOnlyList<FilterDiagnostic> scan = registry.ScanDiagnostics;
             for (int i = 0; i < scan.Count; i += 1)
             {
@@ -103,10 +103,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
         private void DrawExpressionColumn(FilterRegistry registry)
         {
             EditorGUILayout.BeginVertical();
-            EditorGUILayout.LabelField("Выражение", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Expression", EditorStyles.boldLabel);
             _expression = EditorGUILayout.TextArea(_expression, EditorStyles.textArea, GUILayout.MinHeight(56.0f));
 
-            if (GUILayout.Button("Проверить"))
+            if (GUILayout.Button("Validate"))
             {
                 Check(registry);
             }
@@ -122,14 +122,14 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             {
                 EditorGUILayout.HelpBox(
                     _diagnosticsText,
-                    _diagnosticsText.StartsWith("Ошибка") ? MessageType.Error : MessageType.Info);
+                    _diagnosticsText.StartsWith("Error") ? MessageType.Error : MessageType.Info);
             }
             else
             {
-                EditorGUILayout.HelpBox("Синтаксис и литералы корректны.", MessageType.Info);
+                EditorGUILayout.HelpBox("Syntax and literals are valid.", MessageType.Info);
             }
 
-            EditorGUILayout.LabelField("Применимость", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField("Applicability", EditorStyles.boldLabel);
             for (int i = 0; i < _applicability.Count; i += 1)
             {
                 EditorGUILayout.LabelField(_applicability[i], EditorStyles.miniLabel);
@@ -143,7 +143,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             _hasResult = true;
             _applicability = new List<string>(FilterEditorUtility.DescribeApplicability(_expression, registry));
 
-            var diagnostics = FilterCompiler.Validate(_expression, registry);
+            IReadOnlyList<FilterDiagnostic> diagnostics = FilterCompiler.Validate(_expression, registry);
             bool hasErrors = false;
             for (int i = 0; i < diagnostics.Count; i += 1)
             {

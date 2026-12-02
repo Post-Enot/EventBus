@@ -83,7 +83,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             if (_kind != FilterLiteralKind.Bool)
             {
-                throw new InvalidOperationException($"Литерал {_kind} не является логическим.");
+                throw new InvalidOperationException($"Literal {_kind} is not boolean.");
             }
             return _bool;
         }
@@ -93,7 +93,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         public int AsInt() => _kind switch
         {
             FilterLiteralKind.Int => (int)_integer,
-            _ => throw new InvalidOperationException($"Литерал {_kind} не является int.")
+            _ => throw new InvalidOperationException($"Literal {_kind} is not int.")
         };
 
         /// <summary>Беззнаковое целое.</summary>
@@ -101,7 +101,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         public uint AsUInt() => _kind switch
         {
             FilterLiteralKind.UInt => (uint)_integer,
-            _ => throw new InvalidOperationException($"Литерал {_kind} не является uint.")
+            _ => throw new InvalidOperationException($"Literal {_kind} is not uint.")
         };
 
         /// <summary>Длинное целое.</summary>
@@ -109,7 +109,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         public long AsLong() => _kind switch
         {
             FilterLiteralKind.Long => _integer,
-            _ => throw new InvalidOperationException($"Литерал {_kind} не является long.")
+            _ => throw new InvalidOperationException($"Literal {_kind} is not long.")
         };
 
         /// <summary>Беззнаковое длинное целое.</summary>
@@ -117,7 +117,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         public ulong AsULong() => _kind switch
         {
             FilterLiteralKind.ULong => unchecked((ulong)_integer),
-            _ => throw new InvalidOperationException($"Литерал {_kind} не является ulong.")
+            _ => throw new InvalidOperationException($"Literal {_kind} is not ulong.")
         };
 
         /// <summary>Число с плавающей точкой.</summary>
@@ -126,7 +126,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             FilterLiteralKind.Float => (float)_real,
             FilterLiteralKind.Double => (float)_real,
-            _ => throw new InvalidOperationException($"Литерал {_kind} не является float.")
+            _ => throw new InvalidOperationException($"Literal {_kind} is not float.")
         };
 
         /// <summary>Число двойной точности.</summary>
@@ -135,7 +135,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             FilterLiteralKind.Double => _real,
             FilterLiteralKind.Float => _real,
-            _ => throw new InvalidOperationException($"Литерал {_kind} не является double.")
+            _ => throw new InvalidOperationException($"Literal {_kind} is not double.")
         };
 
         /// <summary>Строковое значение.</summary>
@@ -143,7 +143,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         public string AsString() => _kind switch
         {
             FilterLiteralKind.String => (string)_text!,
-            _ => throw new InvalidOperationException($"Литерал {_kind} не является строкой.")
+            _ => throw new InvalidOperationException($"Literal {_kind} is not a string.")
         };
 
         /// <summary>Символ.</summary>
@@ -151,7 +151,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         public char AsChar() => _kind switch
         {
             FilterLiteralKind.Char => (char)_integer,
-            _ => throw new InvalidOperationException($"Литерал {_kind} не является char.")
+            _ => throw new InvalidOperationException($"Literal {_kind} is not char.")
         };
 
         /// <summary>Упакованное значение литерала — для построения константного thunk'а.</summary>

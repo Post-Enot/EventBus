@@ -87,7 +87,7 @@ namespace PostEnot.EventBus.Editor.Tests
         [Test]
         public void MethodInfo_ExposesDescription()
         {
-            Assert.That(Registry.GetMethods("always_true")[0].Description, Is.EqualTo("Всегда истина"));
+            Assert.That(Registry.GetMethods("always_true")[0].Description, Is.EqualTo("Always true"));
         }
 
         [Test]

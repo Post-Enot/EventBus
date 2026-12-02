@@ -94,12 +94,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             int index = Math.Clamp(caret, 0, source.Length);
             (int start, int length, string word) = GetWord(source, index);
 
-            var candidates = new List<FilterCompletionItem>();
+            List<FilterCompletionItem> candidates = new();
             AddBuiltins(candidates);
-            candidates.Add(new FilterCompletionItem("true", "true", "Логическая истина", FilterCompletionKind.Literal, 0));
-            candidates.Add(new FilterCompletionItem("false", "false", "Логическая ложь", FilterCompletionKind.Literal, 0));
+            candidates.Add(new FilterCompletionItem("true", "true", "Logical true", FilterCompletionKind.Literal, 0));
+            candidates.Add(new FilterCompletionItem("false", "false", "Logical false", FilterCompletionKind.Literal, 0));
 
-            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
             IReadOnlyList<FilterMethodInfo> methods = registry.Methods;
             for (int i = 0; i < methods.Count; i += 1)
             {
@@ -116,7 +116,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                     method.ArgumentCount));
             }
 
-            var ranked = new List<FilterCompletionItem>();
+            List<FilterCompletionItem> ranked = new();
             for (int i = 0; i < candidates.Count; i += 1)
             {
                 FilterCompletionItem candidate = candidates[i];
@@ -203,19 +203,19 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 
         private static string? BuiltinSignature(string name) => name switch
         {
-            "all" => "all(a, b, …): bool — истина, когда истинны все аргументы",
-            "any" => "any(a, b, …): bool — истина, когда истинен хотя бы один аргумент",
-            "none" => "none(a, b, …): bool — истина, когда ни один аргумент не истинен",
-            "not" => "not(value): bool — отрицание",
+            "all" => "all(a, b, …): bool — true when all arguments are true",
+            "any" => "any(a, b, …): bool — true when at least one argument is true",
+            "none" => "none(a, b, …): bool — true when no argument is true",
+            "not" => "not(value): bool — negation",
             _ => null
         };
 
         private static void AddBuiltins(List<FilterCompletionItem> items)
         {
-            items.Add(new FilterCompletionItem("all", "all(...)", "Истина, когда истинны все аргументы", FilterCompletionKind.Builtin, 0));
-            items.Add(new FilterCompletionItem("any", "any(...)", "Истина, когда истинен хотя бы один аргумент", FilterCompletionKind.Builtin, 0));
-            items.Add(new FilterCompletionItem("none", "none(...)", "Истина, когда ни один аргумент не истинен", FilterCompletionKind.Builtin, 0));
-            items.Add(new FilterCompletionItem("not", "not(value)", "Отрицание", FilterCompletionKind.Builtin, 1));
+            items.Add(new FilterCompletionItem("all", "all(...)", "True when all arguments are true", FilterCompletionKind.Builtin, 0));
+            items.Add(new FilterCompletionItem("any", "any(...)", "True when at least one argument is true", FilterCompletionKind.Builtin, 0));
+            items.Add(new FilterCompletionItem("none", "none(...)", "True when no argument is true", FilterCompletionKind.Builtin, 0));
+            items.Add(new FilterCompletionItem("not", "not(value)", "Negation", FilterCompletionKind.Builtin, 1));
         }
 
         private static bool Matches(string name, string word)

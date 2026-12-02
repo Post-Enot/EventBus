@@ -11,14 +11,14 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     /// </summary>
     internal sealed class FilterValidator
     {
-        private readonly FilterRegistry _registry;
-        private readonly FilterDiagnostics _diagnostics;
-
         private FilterValidator(FilterRegistry registry, FilterDiagnostics diagnostics)
         {
             _registry = registry;
             _diagnostics = diagnostics;
         }
+
+        private readonly FilterRegistry _registry;
+        private readonly FilterDiagnostics _diagnostics;
 
         public static IReadOnlyList<FilterDiagnostic> Validate(string? source, FilterRegistry registry)
         {
@@ -27,13 +27,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 throw new ArgumentNullException(nameof(registry));
             }
 
-            var diagnostics = new FilterDiagnostics();
+            FilterDiagnostics diagnostics = new();
             string text = source ?? string.Empty;
             if (string.IsNullOrWhiteSpace(text))
             {
                 diagnostics.Error(
                     FilterDiagnosticCodes.EmptyExpression,
-                    "Выражение пустое: нужна хотя бы одна функция.",
+                    "The expression is empty: at least one function call is required.",
                     0,
                     text.Length);
                 return diagnostics.Items;
@@ -43,13 +43,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             FilterCallAst? root = FilterParser.Parse(tokens, diagnostics);
             if ((root != null) && !diagnostics.HasErrors)
             {
-                var validator = new FilterValidator(registry, diagnostics);
+                FilterValidator validator = new(registry, diagnostics);
                 Type? type = validator.Walk(root);
                 if ((type != null) && (type != typeof(bool)))
                 {
                     diagnostics.Error(
                         FilterDiagnosticCodes.ExpectedBool,
-                        $"Выражение возвращает {type.Name}, а должно быть логическим.",
+                        $"The expression returns {type.Name}, but must be boolean.",
                         root.Start,
                         root.Length);
                 }
@@ -57,20 +57,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             return diagnostics.Items;
         }
 
-        private Type? Walk(FilterCallAst call)
-        {
-            switch (call.Name)
+        private Type? Walk(FilterCallAst call) => call.Name switch
             {
-                case "all":
-                case "any":
-                case "none":
-                    return WalkVariadic(call);
-                case "not":
-                    return WalkNot(call);
-                default:
-                    return WalkMethod(call);
-            }
-        }
+                "all" or "any" or "none" => WalkVariadic(call),
+                "not" => WalkNot(call),
+                _ => WalkMethod(call),
+            };
 
         private Type? WalkVariadic(FilterCallAst call)
         {
@@ -85,7 +77,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 {
                     _diagnostics.Error(
                         FilterDiagnosticCodes.ExpectedBool,
-                        $"Аргумент {i + 1} функции '{call.Name}' должен быть логическим, получен {type.Name}.",
+                        $"Argument {i + 1} of '{call.Name}' must be boolean, got {type.Name}.",
                         call.Start,
                         call.Length);
                     return null;
@@ -100,7 +92,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ArityMismatch,
-                    $"'not' ждёт ровно 1 аргумент, передано {call.Arguments.Count}.",
+                    $"'not' expects exactly 1 argument, got {call.Arguments.Count}.",
                     call.Start,
                     call.Length);
                 return null;
@@ -115,7 +107,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.ExpectedBool,
-                    $"'not' ждёт логическое значение, получен {type.Name}.",
+                    $"'not' expects a boolean value, got {type.Name}.",
                     call.Start,
                     call.Length);
                 return null;
@@ -128,17 +120,17 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             IReadOnlyList<FilterMethodInfo> candidates = _registry.GetMethods(call.Name);
             if (candidates.Count == 0)
             {
-                string message = $"Неизвестная функция '{call.Name}'.";
+                string message = $"Unknown function '{call.Name}'.";
                 string? suggestion = FilterNaming.Suggest(call.Name, _registry.FunctionNames);
                 if (suggestion != null)
                 {
-                    message += $" Возможно, вы имели в виду '{suggestion}'.";
+                    message += $" Did you mean '{suggestion}'?";
                 }
                 _diagnostics.Error(FilterDiagnosticCodes.UnknownFunction, message, call.Start, call.Length);
                 return null;
             }
 
-            var argumentTypes = new Type[call.Arguments.Count];
+            Type[] argumentTypes = new Type[call.Arguments.Count];
             for (int i = 0; i < call.Arguments.Count; i += 1)
             {
                 Type? type = WalkArgument(call, i);
@@ -159,7 +151,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     resolution.IsArityMismatch
                         ? FilterDiagnosticCodes.ArityMismatch
                         : FilterDiagnosticCodes.ArgumentType,
-                    $"Функция '{call.Name}': {resolution.Error}",
+                    $"Function '{call.Name}': {resolution.Error}",
                     call.Start,
                     call.Length);
                 return null;

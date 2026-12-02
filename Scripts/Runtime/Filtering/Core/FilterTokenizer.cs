@@ -16,22 +16,22 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         private const int MaxTokenCount = 2048;
         private const ulong MaxNegativeMagnitude = 9223372036854775808UL;
 
-        private readonly string _source;
-        private readonly FilterDiagnostics _diagnostics;
-        private int _position;
-
         private FilterTokenizer(string source, FilterDiagnostics diagnostics)
         {
             _source = source;
             _diagnostics = diagnostics;
         }
 
+        private readonly string _source;
+        private readonly FilterDiagnostics _diagnostics;
+        private int _position;
+
         public static List<FilterToken> Tokenize(string source, FilterDiagnostics diagnostics)
             => new FilterTokenizer(source, diagnostics).Run();
 
         private List<FilterToken> Run()
         {
-            var tokens = new List<FilterToken>();
+            List<FilterToken> tokens = new();
             while (true)
             {
                 SkipWhiteSpace();
@@ -44,7 +44,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 {
                     _diagnostics.Error(
                         FilterDiagnosticCodes.TooComplex,
-                        $"Выражение слишком длинное: больше {MaxTokenCount} лексем.",
+                        $"The expression is too long: more than {MaxTokenCount} tokens.",
                         _position,
                         1);
                     tokens.Add(FilterToken.Create(FilterTokenKind.End, string.Empty, _position, 0));
@@ -126,7 +126,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             _diagnostics.Error(
                 FilterDiagnosticCodes.InvalidCharacter,
-                $"Неожиданный символ '{c}'.",
+                $"Unexpected character '{c}'.",
                 _position,
                 1);
             _position += 1;
@@ -182,7 +182,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 _position += 2;
             }
 
-            var digits = new StringBuilder();
+            StringBuilder digits = new();
             bool hasDigits = false;
             while (_position < _source.Length)
             {
@@ -266,7 +266,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.InvalidNumber,
-                    $"Не удалось разобрать число '{text}'.",
+                    $"Cannot parse the number '{text}'.",
                     start,
                     text.Length);
                 return null;
@@ -288,7 +288,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.InvalidNumber,
-                    $"Не удалось разобрать число '{text}'.",
+                    $"Cannot parse the number '{text}'.",
                     start,
                     text.Length);
                 return null;
@@ -300,7 +300,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
             if (suffix == "f")
             {
-                var single = (float)value;
+                float single = (float)value;
                 if (float.IsInfinity(single))
                 {
                     return ReportRange(text, start);
@@ -314,7 +314,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
             _diagnostics.Error(
                 FilterDiagnosticCodes.LiteralSuffix,
-                $"Суффикс '{suffix}' не подходит дробному литералу '{text}'.",
+                $"Suffix '{suffix}' is not valid for the real literal '{text}'.",
                 start,
                 text.Length);
             return null;
@@ -333,7 +333,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 _diagnostics.Error(
                     FilterDiagnosticCodes.LiteralSuffix,
-                    $"Суффикс '{suffix}' требует дробной части: '{text}'.",
+                    $"Suffix '{suffix}' requires a fractional part: '{text}'.",
                     start,
                     text.Length);
                 return null;
@@ -374,7 +374,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 {
                     _diagnostics.Error(
                         FilterDiagnosticCodes.LiteralSuffix,
-                        $"Литерал '{text}' не может быть беззнаковым: у числа есть знак минус.",
+                        $"Literal '{text}' cannot be unsigned: the number has a minus sign.",
                         start,
                         text.Length);
                     return null;
@@ -420,7 +420,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 default:
                     _diagnostics.Error(
                         FilterDiagnosticCodes.LiteralSuffix,
-                        $"Неизвестный суффикс '{suffix}' у литерала '{text}'.",
+                        $"Unknown suffix '{suffix}' on literal '{text}'.",
                         start,
                         text.Length);
                     return null;
@@ -431,7 +431,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             _diagnostics.Error(
                 FilterDiagnosticCodes.LiteralRange,
-                $"Литерал '{text}' выходит за пределы своего типа.",
+                $"Literal '{text}' is out of range for its type.",
                 start,
                 text.Length);
             return null;
@@ -444,7 +444,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             int start = _position;
             _position += 1;
-            var builder = new StringBuilder();
+            StringBuilder builder = new();
             while (_position < _source.Length)
             {
                 char c = _source[_position];
@@ -485,7 +485,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
             _diagnostics.Error(
                 FilterDiagnosticCodes.UnterminatedString,
-                "Строка не закрыта: не хватает закрывающей кавычки.",
+                "Unterminated string: the closing quote is missing.",
                 start,
                 _position - start);
             return null;
@@ -512,7 +512,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 _position += 1;
                 if (escaped == 'u')
                 {
-                    var builder = new StringBuilder();
+                    StringBuilder builder = new();
                     if (!TryReadHexQuad(builder))
                     {
                         return ReportBadEscape(start);
@@ -542,7 +542,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             _diagnostics.Error(
                 FilterDiagnosticCodes.UnterminatedCharacter,
-                "Символьный литерал не закрыт или содержит больше одного символа.",
+                "Unterminated character literal or more than one character.",
                 start,
                 _position - start);
             return null;
@@ -552,7 +552,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         {
             _diagnostics.Error(
                 FilterDiagnosticCodes.InvalidEscape,
-                "Некорректная escape-последовательность.",
+                "Invalid escape sequence.",
                 start,
                 _position - start);
             return null;

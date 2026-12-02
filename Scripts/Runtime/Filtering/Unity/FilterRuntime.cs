@@ -1,4 +1,4 @@
-﻿#nullable enable
+#nullable enable
 
 using System;
 using System.Collections.Generic;
@@ -15,18 +15,18 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     /// </remarks>
     public sealed class FilterRuntime : IDisposable
     {
-        private readonly FilterRegistry _registry;
-        private readonly IEventBus _eventBus;
-        private readonly ILogger? _logger;
-        private readonly List<IDisposable> _channels = new();
-        private bool _isDisposed;
+        /// <summary>Создаёт рантайм фильтров.</summary>
+        /// <param name="registry">Реестр функций.</param>
+        /// <param name="eventBus">Шина, события которой перехватываются.</param>
+        /// <exception cref="ArgumentNullException">Аргумент равен <see langword="null"/>.</exception>
+        public FilterRuntime(FilterRegistry registry, IEventBus eventBus) : this(registry, eventBus, null) { }
 
         /// <summary>Создаёт рантайм фильтров.</summary>
         /// <param name="registry">Реестр функций.</param>
         /// <param name="eventBus">Шина, события которой перехватываются.</param>
         /// <param name="logger">Логгер исключений функций. Может быть <see langword="null"/>.</param>
         /// <exception cref="ArgumentNullException">Аргумент равен <see langword="null"/>.</exception>
-        public FilterRuntime(FilterRegistry registry, IEventBus eventBus, ILogger? logger = null)
+        public FilterRuntime(FilterRegistry registry, IEventBus eventBus, ILogger? logger)
         {
             _registry = registry ?? throw new ArgumentNullException(nameof(registry));
             _eventBus = eventBus ?? throw new ArgumentNullException(nameof(eventBus));
@@ -36,19 +36,26 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         /// <summary>Реестр, по которому компилируются выражения.</summary>
         public FilterRegistry Registry => _registry;
 
+        private readonly FilterRegistry _registry;
+        private readonly IEventBus _eventBus;
+        private readonly ILogger? _logger;
+        private readonly List<IDisposable> _channels = new();
+        private bool _isDisposed;
+
+        /// <summary>Подписывает канал на событие без состояния мира.</summary>
+        public FilterChannel<EventContext<TEvent>> Tap<TEvent>() where TEvent : struct => Tap<TEvent>(null);
+
         /// <summary>
         /// Подписывает канал на событие <typeparamref name="TEvent"/>.
         /// Payload передаётся в <see cref="EventContext{TEvent}"/> по значению и не упаковывается.
         /// </summary>
-        public FilterChannel<EventContext<TEvent>> Tap<TEvent>(object? scope = null)
-            where TEvent : struct
+        public FilterChannel<EventContext<TEvent>> Tap<TEvent>(object? scope = null) where TEvent : struct
         {
             if (_isDisposed)
             {
                 throw new ObjectDisposedException(nameof(FilterRuntime));
             }
-
-            var channel = new FilterChannel<EventContext<TEvent>>(_registry, _logger);
+            FilterChannel<EventContext<TEvent>> channel = new(_registry, _logger);
             EventCallback<TEvent> callback = payload => channel.Dispatch(new EventContext<TEvent>(payload, scope));
             _eventBus.Register(callback);
             channel.SetUnsubscribe(() => _ = _eventBus.Unregister(callback));
@@ -60,15 +67,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         /// Создаёт канал для собственного контекста. События в него отправляет сам проект:
         /// <see cref="FilterChannel{TContext}.Dispatch"/>.
         /// </summary>
-        public FilterChannel<TContext> CreateChannel<TContext>()
-            where TContext : IFilterContext
+        public FilterChannel<TContext> CreateChannel<TContext>() where TContext : IFilterContext
         {
             if (_isDisposed)
             {
                 throw new ObjectDisposedException(nameof(FilterRuntime));
             }
-
-            var channel = new FilterChannel<TContext>(_registry, _logger);
+            FilterChannel<TContext> channel = new(_registry, _logger);
             _channels.Add(channel);
             return channel;
         }
@@ -81,9 +86,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 return;
             }
             _isDisposed = true;
-            for (int i = 0; i < _channels.Count; i += 1)
+            foreach (IDisposable channel in _channels)
             {
-                _channels[i].Dispose();
+                channel.Dispose();
             }
             _channels.Clear();
         }

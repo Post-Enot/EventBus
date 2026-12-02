@@ -16,7 +16,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 return string.Empty;
             }
 
-            var builder = new StringBuilder(name.Length + 8);
+            StringBuilder builder = new(name.Length + 8);
             for (int i = 0; i < name.Length; i += 1)
             {
                 char current = name[i];

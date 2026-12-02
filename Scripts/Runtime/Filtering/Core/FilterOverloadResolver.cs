@@ -48,7 +48,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             IReadOnlyList<Type> argumentTypes,
             Type? contextType)
         {
-            var byArity = new List<FilterMethodInfo>();
+            List<FilterMethodInfo> byArity = new();
             for (int i = 0; i < candidates.Count; i += 1)
             {
                 if (candidates[i].ArgumentCount == argumentTypes.Count)
@@ -94,8 +94,8 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     }
 
                     matches = false;
-                    typeError ??= $"Аргумент {a + 1}: {argumentType.Name} не приводится к {parameterType.Name} "
-                        + $"(функция '{candidate.SignatureWithContext}').";
+                    typeError ??= $"Argument {a + 1}: {argumentType.Name} is not convertible to {parameterType.Name} "
+                        + $"(function '{candidate.SignatureWithContext}').";
                     break;
                 }
 
@@ -118,7 +118,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 return new Result(null, null, contextApplicable: false);
             }
-            return new Result(null, typeError ?? "Не удалось подобрать перегрузку под типы аргументов.", true);
+            return new Result(null, typeError ?? "No overload matches the argument types.", true);
         }
 
         private static int ContextRank(Type? functionContext, Type? requested)
@@ -141,7 +141,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
         private static string DescribeArity(IReadOnlyList<FilterMethodInfo> candidates, int argumentCount)
         {
-            var arities = new List<string>(candidates.Count);
+            List<string> arities = new(candidates.Count);
             for (int i = 0; i < candidates.Count; i += 1)
             {
                 string arity = candidates[i].ArgumentCount.ToString();
@@ -150,7 +150,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     arities.Add(arity);
                 }
             }
-            return $"Функция не принимает {argumentCount} аргумент(ов). Доступные варианты: {string.Join(", ", arities)}.";
+            return $"The function does not take {argumentCount} argument(s). Available arities: {string.Join(", ", arities)}.";
         }
     }
 }

@@ -75,7 +75,7 @@ namespace PostEnot.EventBus.Editor.Tests
     /// <summary>Функции фильтра, которые сканирует реестр в тестах.</summary>
     public static class TestFilters
     {
-        [FilterFunction(Description = "Всегда истина")]
+        [FilterFunction(Description = "Always true")]
         public static bool AlwaysTrue(in TestContext context) => true;
 
         [FilterFunction]

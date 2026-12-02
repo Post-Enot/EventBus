@@ -36,7 +36,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             _textProperty = property.FindPropertyRelative("text");
             _contextType = ResolveContextType();
 
-            var root = new VisualElement();
+            VisualElement root = new();
 
             _field = new TextField(property.displayName)
             {
@@ -50,12 +50,12 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             _field.RegisterCallback<MouseUpEvent>(_ => UpdateHint(), TrickleDown.TrickleDown);
             root.Add(_field);
 
-            var actions = new VisualElement();
+            VisualElement actions = new();
             actions.style.flexDirection = FlexDirection.Row;
             actions.style.marginTop = 2.0f;
-            actions.Add(CreateActionButton("Функции", OpenFunctionMenu));
-            actions.Add(CreateActionButton("Примеры", OpenExamplesMenu));
-            actions.Add(CreateActionButton("Консоль", () => FilterEditorUtility.OpenConsole(_field?.value ?? string.Empty)));
+            actions.Add(CreateActionButton("Functions", OpenFunctionMenu));
+            actions.Add(CreateActionButton("Examples", OpenExamplesMenu));
+            actions.Add(CreateActionButton("Console", () => FilterEditorUtility.OpenConsole(_field?.value ?? string.Empty)));
             root.Add(actions);
 
             _preview = new Label { enableRichText = true };
@@ -184,8 +184,8 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             {
                 _status.messageType = HelpBoxMessageType.Info;
                 _status.text = _contextType == null
-                    ? "Выражение не применимо к известным контекстам."
-                    : $"Выражение не применимо к контексту {_contextType.Name}.";
+                    ? "The expression is not applicable to any known context."
+                    : $"The expression is not applicable to the context {_contextType.Name}.";
                 _status.style.display = DisplayStyle.Flex;
                 return;
             }
@@ -321,7 +321,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 
         private void OpenFunctionMenu()
         {
-            var menu = new GenericMenu();
+            GenericMenu menu = new();
             IReadOnlyList<FilterMethodInfo> methods = FilterEditorUtility.Registry.Methods;
             int added = 0;
             for (int i = 0; i < methods.Count; i += 1)
@@ -341,14 +341,14 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             }
             if (added == 0)
             {
-                menu.AddDisabledItem(new GUIContent("Нет функций"));
+                menu.AddDisabledItem(new GUIContent("No functions"));
             }
             menu.DropDown(MenuPosition());
         }
 
         private void OpenExamplesMenu()
         {
-            var menu = new GenericMenu();
+            GenericMenu menu = new();
             IReadOnlyList<string> examples = FilterEditorUtility.SuggestExamples(
                 FilterEditorUtility.Registry,
                 _contextType,
@@ -360,7 +360,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             }
             if (examples.Count == 0)
             {
-                menu.AddDisabledItem(new GUIContent("Нет примеров"));
+                menu.AddDisabledItem(new GUIContent("No examples"));
             }
             menu.DropDown(MenuPosition());
         }
@@ -385,7 +385,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             }
             if (!attribute.IsValid)
             {
-                Debug.LogWarning($"FilterContext: тип {attribute.ContextType.Name} не реализует IFilterContext.");
+                Debug.LogWarning($"FilterContext: type {attribute.ContextType.Name} does not implement IFilterContext.");
                 return null;
             }
             return attribute.ContextType;
@@ -404,7 +404,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 
         private static Button CreateActionButton(string text, Action onClick)
         {
-            var button = new Button(onClick) { text = text };
+            Button button = new(onClick) { text = text };
             button.style.marginRight = 4.0f;
             return button;
         }
