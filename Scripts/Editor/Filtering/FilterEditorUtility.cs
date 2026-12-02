@@ -5,13 +5,60 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text;
 using UnityEngine;
+using UnityEngine.UIElements;
 
 namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
 {
     /// <summary>Общее состояние редакторных инструментов фильтра: реестр и проверка.</summary>
     internal static class FilterEditorUtility
     {
+        private const int MonoFontSize = 12;
+
+        /// <summary>Порядок подбора системного моноширинного шрифта для кода.</summary>
+        private static readonly string[] MonoFonts =
+        {
+            "Consolas",
+            "Cascadia Mono",
+            "Roboto Mono",
+            "Menlo",
+            "DejaVu Sans Mono",
+            "Courier New"
+        };
+
         private static FilterRegistry? _registry;
+        private static FontDefinition? _monoFont;
+        private static bool _monoFontResolved;
+
+        /// <summary>
+        /// Моноширинный шрифт для полей с кодом: первый доступный системный из <see cref="MonoFonts"/>.
+        /// В проект ничего не добавляется; <see langword="null"/>, если система не дала ни одного.
+        /// </summary>
+        public static FontDefinition? MonoFont
+        {
+            get
+            {
+                if (!_monoFontResolved)
+                {
+                    _monoFont = ResolveMonoFont();
+                    _monoFontResolved = _monoFont.HasValue;
+                }
+                return _monoFont;
+            }
+        }
+
+        /// <summary>Переводит элемент и всех его текстовых потомков на моноширинный шрифт кода.</summary>
+        public static void ApplyMonoFont(VisualElement? element)
+        {
+            FontDefinition? font = MonoFont;
+            if ((element == null) || !font.HasValue)
+            {
+                return;
+            }
+            foreach (TextElement text in element.Query<TextElement>().Build())
+            {
+                text.style.unityFontDefinition = font.Value;
+            }
+        }
 
         /// <summary>Реестр, собранный сканированием загруженных сборок.</summary>
         public static FilterRegistry Registry => _registry ??= CreateRegistry();
@@ -88,21 +135,18 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
         private static FilterRegistry CreateRegistry()
         {
             FilterRegistry registry = new();
-            IReadOnlyList<FilterDiagnostic> diagnostics = registry.ScanAppDomain();
-
-            int errors = 0;
-            for (int i = 0; i < diagnostics.Count; i += 1)
-            {
-                if (diagnostics[i].IsError)
-                {
-                    errors += 1;
-                }
-            }
-            if (errors > 0)
-            {
-                Debug.LogWarning($"Filters: {errors} method(s) with [FilterFunction] were not registered.");
-            }
+            // Ошибки сканирования (дубли имён, зарезервированные имена, плохие сигнатуры)
+            // реестр пишет сам через ErrorLogger, поэтому отдельная сводка здесь не нужна.
+            _ = registry.ScanAppDomain();
             return registry;
+        }
+
+        private static FontDefinition? ResolveMonoFont()
+        {
+            // Системный шрифт, а не встроенный файл редактора: Font.CreateDynamicFontFromOSFont
+            // не ходит в ресурсы, поэтому ничего не пишет в консоль и не зависит от их готовности.
+            Font? font = Font.CreateDynamicFontFromOSFont(MonoFonts, MonoFontSize);
+            return (font == null) ? null : FontDefinition.FromFont(font);
         }
     }
 }

@@ -125,9 +125,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             }
 
             FilterMethodInfo method = methods[0];
-            return string.IsNullOrEmpty(method.Description)
+            string signature = string.IsNullOrEmpty(method.Description)
                 ? method.SignatureWithContext
                 : $"{method.SignatureWithContext} — {method.Description}";
+            return method.HasSideEffects ? $"{signature} [side effects]" : signature;
         }
 
         private static string? BuiltinSignature(string name) => name switch
@@ -136,6 +137,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             "any" => "any(a, b, …): bool — true when at least one argument is true",
             "none" => "none(a, b, …): bool — true when no argument is true",
             "not" => "not(value): bool — negation",
+            "if" => "if(condition, then[, else]): value — runs only the taken branch",
             _ => null
         };
 
@@ -145,6 +147,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             items.Add(new FilterCompletionItem("any", "any(...)", "True when at least one argument is true", FilterCompletionKind.Builtin, 0));
             items.Add(new FilterCompletionItem("none", "none(...)", "True when no argument is true", FilterCompletionKind.Builtin, 0));
             items.Add(new FilterCompletionItem("not", "not(value)", "Negation", FilterCompletionKind.Builtin, 1));
+            items.Add(new FilterCompletionItem("if", "if(condition, then[, else])", "Runs only the taken branch", FilterCompletionKind.Builtin, 2));
         }
 
         private static bool Matches(string name, string word)

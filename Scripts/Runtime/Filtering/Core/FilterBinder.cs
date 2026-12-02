@@ -72,8 +72,133 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             "any" => BindVariadic(call, VariadicKind.Any),
             "none" => BindVariadic(call, VariadicKind.None),
             "not" => BindNot(call),
+            "if" => BindIf(call),
             _ => BindMethod(call),
         };
+
+        /// <summary>
+        /// <c>if(condition, then[, else])</c>: вычисляется только взятая ветка, поэтому
+        /// функцию с побочным эффектом можно вызывать условно. Ветки сводятся расширением
+        /// так же, как аргументы функций; двухаргументная форма возвращает <c>bool</c>
+        /// и означает «condition и then».
+        /// </summary>
+        private BoundNode? BindIf(FilterCallAst call)
+        {
+            if ((call.Arguments.Count < 2) || (call.Arguments.Count > 3))
+            {
+                _diagnostics.Error(
+                    FilterDiagnosticCodes.ArityMismatch,
+                    $"'{call.Name}' expects 2 or 3 arguments, got {call.Arguments.Count}.",
+                    call.Start,
+                    call.Length);
+                return null;
+            }
+
+            BoundNode? condition = BindArgument(call, 0);
+            if (condition == null)
+            {
+                return null;
+            }
+            if (condition.Value.Type != typeof(bool))
+            {
+                _diagnostics.Error(
+                    FilterDiagnosticCodes.ExpectedBool,
+                    $"'if' expects a boolean condition, got {condition.Value.Type.Name}.",
+                    call.Start,
+                    call.Length);
+                return null;
+            }
+
+            BoundNode? thenBranch = BindArgument(call, 1);
+            if (thenBranch == null)
+            {
+                return null;
+            }
+
+            Func<TContext, bool> conditionThunk = (Func<TContext, bool>)condition.Value.Thunk;
+            if (call.Arguments.Count == 2)
+            {
+                if (thenBranch.Value.Type != typeof(bool))
+                {
+                    _diagnostics.Error(
+                        FilterDiagnosticCodes.ExpectedBool,
+                        $"'if' without an else branch needs a boolean action, got {thenBranch.Value.Type.Name}: "
+                        + "add a third argument to return a value.",
+                        call.Start,
+                        call.Length);
+                    return null;
+                }
+
+                object shortCircuit = FilterThunkFactory.CreateConditional<TContext>(
+                    typeof(bool),
+                    conditionThunk,
+                    thenBranch.Value.Thunk,
+                    null);
+                return new BoundNode(typeof(bool), shortCircuit);
+            }
+
+            BoundNode? elseBranch = BindArgument(call, 2);
+            if (elseBranch == null)
+            {
+                return null;
+            }
+
+            Type? unifiedType = FilterArgumentConversions.UnifyTypes(thenBranch.Value.Type, elseBranch.Value.Type);
+            if (unifiedType == null)
+            {
+                _diagnostics.Error(
+                    FilterDiagnosticCodes.ArgumentType,
+                    $"Branches of 'if' have incompatible types: {thenBranch.Value.Type.Name} "
+                    + $"and {elseBranch.Value.Type.Name}.",
+                    call.Start,
+                    call.Length);
+                return null;
+            }
+
+            if (!TryWidenBranch(thenBranch.Value, unifiedType, out object thenThunk))
+            {
+                _diagnostics.Error(
+                    FilterDiagnosticCodes.ArgumentType,
+                    $"The then-branch of 'if' cannot be converted to {unifiedType.Name}.",
+                    call.Start,
+                    call.Length);
+                return null;
+            }
+            if (!TryWidenBranch(elseBranch.Value, unifiedType, out object elseThunk))
+            {
+                _diagnostics.Error(
+                    FilterDiagnosticCodes.ArgumentType,
+                    $"The else-branch of 'if' cannot be converted to {unifiedType.Name}.",
+                    call.Start,
+                    call.Length);
+                return null;
+            }
+
+            object conditional = FilterThunkFactory.CreateConditional<TContext>(
+                unifiedType,
+                conditionThunk,
+                thenThunk,
+                elseThunk);
+            return new BoundNode(unifiedType, conditional);
+        }
+
+        private static bool TryWidenBranch(BoundNode branch, Type target, out object thunk)
+        {
+            if (branch.Type == target)
+            {
+                thunk = branch.Thunk;
+                return true;
+            }
+            if (FilterArgumentConversions.TryWiden<TContext>(branch.Thunk, branch.Type, target, out object? widened)
+                && (widened != null))
+            {
+                thunk = widened;
+                return true;
+            }
+            // Значение out осмысленно только при true: при false ветка не расширяется.
+            thunk = null!;
+            return false;
+        }
 
         private BoundNode? BindVariadic(FilterCallAst call, VariadicKind kind)
         {

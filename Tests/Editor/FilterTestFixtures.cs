@@ -199,6 +199,37 @@ namespace PostEnot.EventBus.Editor.Tests
 
         [FilterFunction("dup")]
         public static bool DuplicateSecond(in TestContext context) => true;
+
+        [FilterFunction("bump", HasSideEffects = true, Description = "Changes state")]
+        public static bool Bump(in TestContext context) => true;
+
+        /// <summary>Сколько раз вызвали <see cref="Record"/>: проверка ленивости веток <c>if</c>.</summary>
+        public static int RecordCount;
+
+        [FilterFunction("record", HasSideEffects = true, Description = "Increments a counter")]
+        public static bool Record(in TestContext context)
+        {
+            RecordCount += 1;
+            return true;
+        }
+
+        [FilterFunction("all")]
+        public static bool ReservedAll(in TestContext context) => true;
+
+        [FilterFunction("if")]
+        public static bool ReservedIf(in TestContext context) => true;
+
+        [FilterFunction]
+        public static bool Not(in TestContext context) => true;
+
+        [FilterFunction(Aliases = new[] { "shared_alias" })]
+        public static bool AliasFirst(in TestContext context) => true;
+
+        [FilterFunction(Aliases = new[] { "shared_alias" })]
+        public static bool AliasSecond(in TestContext context) => true;
+
+        [FilterFunction(Aliases = new[] { "bad-alias" })]
+        public static bool BadAlias(in TestContext context) => true;
     }
 
     /// <summary>Функции под готовый контекст пакета — для тестов каналов и рантайма.</summary>
@@ -235,7 +266,9 @@ namespace PostEnot.EventBus.Editor.Tests
 
         private static FilterRegistry CreateRegistry()
         {
-            var registry = new FilterRegistry();
+            // В этой сборке намеренно объявлены невалидные функции, поэтому ошибки сканирования
+            // только собираются в диагностику: писать их в консоль здесь не нужно.
+            var registry = new FilterRegistry { ErrorLogger = null };
             _ = registry.Scan(typeof(FilterTestHost).Assembly);
             registry.AddEventType(typeof(TestEvent), "Test/Event");
             registry.AddEventType(typeof(OtherTestEvent), "Test/OtherEvent");

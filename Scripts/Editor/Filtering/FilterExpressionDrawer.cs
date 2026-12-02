@@ -50,8 +50,10 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
                 _field.TrackPropertyValue(_textProperty, _ => OnExternalValueChanged());
             }
             root.Add(_field);
+            ApplyMonoFontToInput(_field);
 
             _preview = new Label { enableRichText = true };
+            FilterEditorUtility.ApplyMonoFont(_preview);
             _preview.style.whiteSpace = WhiteSpace.Normal;
             _preview.style.marginTop = 3.0f;
             _preview.style.marginBottom = 1.0f;
@@ -69,6 +71,17 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
         private void OnFieldValueChanged(ChangeEvent<string> changeEvent)
         {
             Refresh(changeEvent.newValue ?? string.Empty);
+        }
+
+        /// <summary>
+        /// Моноширинный шрифт ставится только на поле ввода: подпись свойства («Expression»)
+        /// остаётся шрифтом инспектора. Класс поля ввода — публичная константа <see cref="BaseField{T}"/>.
+        /// </summary>
+        private static void ApplyMonoFontToInput(TextField field)
+        {
+            VisualElement? input = field.Q(className: BaseField<string>.inputUssClassName)
+                ?? field.Q("unity-text-input");
+            FilterEditorUtility.ApplyMonoFont(input);
         }
 
         private void OnExternalValueChanged()

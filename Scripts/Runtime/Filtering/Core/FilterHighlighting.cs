@@ -68,9 +68,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                     {
                         return FilterHighlightClass.Builtin;
                     }
-                    if ((registry != null) && (registry.GetMethods(token.Text).Count > 0))
+                    if (registry != null)
                     {
-                        return FilterHighlightClass.Function;
+                        IReadOnlyList<FilterMethodInfo> methods = registry.GetMethods(token.Text);
+                        if (methods.Count > 0)
+                        {
+                            return ClassifyFunction(methods);
+                        }
                     }
                     return FilterHighlightClass.Unknown;
                 default:
@@ -78,7 +82,24 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             }
         }
 
+        /// <summary>
+        /// Пометка «побочный эффект» — свойство объявления, а не вызова: если под одним именем
+        /// объявлены функции для разных контекстов, достаточно одной помеченной, чтобы имя
+        /// подсвечивалось как меняющее состояние.
+        /// </summary>
+        private static FilterHighlightClass ClassifyFunction(IReadOnlyList<FilterMethodInfo> methods)
+        {
+            for (int i = 0; i < methods.Count; i += 1)
+            {
+                if (methods[i].HasSideEffects)
+                {
+                    return FilterHighlightClass.SideEffectFunction;
+                }
+            }
+            return FilterHighlightClass.Function;
+        }
+
         private static bool IsBuiltin(string name)
-            => (name == "all") || (name == "any") || (name == "none") || (name == "not");
+            => (name == "all") || (name == "any") || (name == "none") || (name == "not") || (name == "if");
     }
 }

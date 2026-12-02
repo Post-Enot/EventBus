@@ -59,6 +59,86 @@ namespace PostEnot.EventBus.Editor.Tests
         }
 
         [Test]
+        public void Scan_ReportsAliasCollision()
+        {
+            Assert.That(
+                Registry.ScanDiagnostics.Any(
+                    diagnostic => (diagnostic.Code == FilterDiagnosticCodes.DuplicateFunction)
+                        && diagnostic.Message.Contains("shared_alias")),
+                Is.True);
+        }
+
+        [Test]
+        public void Scan_ReportsInvalidAlias()
+        {
+            Assert.That(
+                Registry.ScanDiagnostics.Any(
+                    diagnostic => (diagnostic.Code == FilterDiagnosticCodes.InvalidFunctionSignature)
+                        && diagnostic.Message.Contains("bad-alias")),
+                Is.True);
+        }
+
+        [Test]
+        public void Scan_ReportsReservedNameGivenExplicitly()
+        {
+            Assert.That(
+                Registry.ScanDiagnostics.Any(
+                    diagnostic => (diagnostic.Code == FilterDiagnosticCodes.ReservedFunctionName)
+                        && diagnostic.Message.Contains("ReservedAll")),
+                Is.True);
+        }
+
+        [Test]
+        public void Scan_ReportsReservedNameDerivedFromMethodName()
+        {
+            Assert.That(
+                Registry.ScanDiagnostics.Any(
+                    diagnostic => (diagnostic.Code == FilterDiagnosticCodes.ReservedFunctionName)
+                        && diagnostic.Message.Contains("TestFilters.Not")),
+                Is.True);
+        }
+
+        [Test]
+        public void Scan_DoesNotRegisterReservedNames()
+        {
+            Assert.That(Registry.GetMethods("all"), Is.Empty);
+            Assert.That(Registry.GetMethods("not"), Is.Empty);
+            Assert.That(Registry.GetMethods("if"), Is.Empty);
+        }
+
+        [Test]
+        public void Scan_ReportsIfAsReserved()
+        {
+            Assert.That(
+                Registry.ScanDiagnostics.Any(
+                    diagnostic => (diagnostic.Code == FilterDiagnosticCodes.ReservedFunctionName)
+                        && diagnostic.Message.Contains("ReservedIf")),
+                Is.True);
+        }
+
+        [Test]
+        public void Scan_WritesErrorsThroughErrorLogger()
+        {
+            var messages = new System.Collections.Generic.List<string>();
+            var registry = new FilterRegistry { ErrorLogger = messages.Add };
+
+            _ = registry.Scan(typeof(TestFilters).Assembly);
+
+            Assert.That(messages, Has.Some.Contains("dup"));
+            Assert.That(messages, Has.Some.StartsWith("[Filters]"));
+        }
+
+        [Test]
+        public void Scan_DoesNotLogWhenErrorLoggerIsNull()
+        {
+            var registry = new FilterRegistry { ErrorLogger = null };
+
+            _ = registry.Scan(typeof(TestFilters).Assembly);
+
+            Assert.That(registry.ScanDiagnostics, Is.Not.Empty);
+        }
+
+        [Test]
         public void MethodInfo_ExposesContextType()
         {
             Assert.That(Registry.GetMethods("value_is")[0].ContextType, Is.EqualTo(typeof(TestContext)));

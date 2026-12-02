@@ -17,14 +17,12 @@
         public const string ExpectedToken = "EXPECTED_TOKEN";
         public const string ExpectedOperand = "EXPECTED_OPERAND";
         public const string UnknownFunction = "UNKNOWN_FUNCTION";
-        public const string AmbiguousFunction = "AMBIGUOUS_FUNCTION";
         public const string ArityMismatch = "ARITY_MISMATCH";
         public const string ArgumentType = "ARGUMENT_TYPE";
         public const string ExpectedBool = "EXPECTED_BOOL";
         public const string InvalidFunctionSignature = "INVALID_FUNCTION_SIGNATURE";
         public const string TooComplex = "TOO_COMPLEX";
         public const string DuplicateFunction = "DUPLICATE_FUNCTION";
-        public const string FunctionThrew = "FUNCTION_THREW";
-        public const string NotApplicable = "NOT_APPLICABLE";
+        public const string ReservedFunctionName = "RESERVED_FUNCTION_NAME";
     }
 }

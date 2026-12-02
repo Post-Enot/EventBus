@@ -7,7 +7,9 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         Plain,
         /// <summary>Функция проекта.</summary>
         Function,
-        /// <summary>Встроенная функция: all, any, none, not.</summary>
+        /// <summary>Функция проекта с побочным эффектом: <c>[FilterFunction(HasSideEffects = true)]</c>.</summary>
+        SideEffectFunction,
+        /// <summary>Встроенная функция: all, any, none, not, if.</summary>
         Builtin,
         /// <summary>Литерал: число, строка, символ, true/false.</summary>
         Literal,

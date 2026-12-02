@@ -61,8 +61,74 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             {
                 "all" or "any" or "none" => WalkVariadic(call),
                 "not" => WalkNot(call),
+                "if" => WalkIf(call),
                 _ => WalkMethod(call),
             };
+
+        private Type? WalkIf(FilterCallAst call)
+        {
+            if ((call.Arguments.Count < 2) || (call.Arguments.Count > 3))
+            {
+                _diagnostics.Error(
+                    FilterDiagnosticCodes.ArityMismatch,
+                    $"'{call.Name}' expects 2 or 3 arguments, got {call.Arguments.Count}.",
+                    call.Start,
+                    call.Length);
+                return null;
+            }
+
+            Type? conditionType = WalkArgument(call, 0);
+            if (conditionType == null)
+            {
+                return null;
+            }
+            if (conditionType != typeof(bool))
+            {
+                _diagnostics.Error(
+                    FilterDiagnosticCodes.ExpectedBool,
+                    $"'if' expects a boolean condition, got {conditionType.Name}.",
+                    call.Start,
+                    call.Length);
+                return null;
+            }
+
+            Type? thenType = WalkArgument(call, 1);
+            if (thenType == null)
+            {
+                return null;
+            }
+            if (call.Arguments.Count == 2)
+            {
+                if (thenType != typeof(bool))
+                {
+                    _diagnostics.Error(
+                        FilterDiagnosticCodes.ExpectedBool,
+                        $"'if' without an else branch needs a boolean action, got {thenType.Name}: "
+                        + "add a third argument to return a value.",
+                        call.Start,
+                        call.Length);
+                    return null;
+                }
+                return typeof(bool);
+            }
+
+            Type? elseType = WalkArgument(call, 2);
+            if (elseType == null)
+            {
+                return null;
+            }
+            Type? unifiedType = FilterArgumentConversions.UnifyTypes(thenType, elseType);
+            if (unifiedType == null)
+            {
+                _diagnostics.Error(
+                    FilterDiagnosticCodes.ArgumentType,
+                    $"Branches of 'if' have incompatible types: {thenType.Name} and {elseType.Name}.",
+                    call.Start,
+                    call.Length);
+                return null;
+            }
+            return unifiedType;
+        }
 
         private Type? WalkVariadic(FilterCallAst call)
         {

@@ -54,6 +54,14 @@ namespace PostEnot.EventBus.Editor.Tests
         }
 
         [Test]
+        public void If_IsSuggested()
+        {
+            FilterCompletionResult result = Compute("i", 1);
+
+            Assert.That(result.Items[0].Name, Is.EqualTo("if"));
+        }
+
+        [Test]
         public void Literals_AreSuggested()
         {
             FilterCompletionResult result = Compute("tru", 3);
@@ -151,6 +159,32 @@ namespace PostEnot.EventBus.Editor.Tests
             string? signature = FilterCompletion.SignatureAt("not(", 4, FilterTestHost.Registry);
 
             Assert.That(signature, Does.Contain("not"));
+        }
+
+        [Test]
+        public void SignatureAt_If()
+        {
+            string? signature = FilterCompletion.SignatureAt("if(", 3, FilterTestHost.Registry);
+
+            Assert.That(signature, Does.Contain("if"));
+            Assert.That(signature, Does.Contain("branch"));
+        }
+
+        [Test]
+        public void SignatureAt_SideEffectFunction_IsMarked()
+        {
+            string? signature = FilterCompletion.SignatureAt("bump", 4, FilterTestHost.Registry);
+
+            Assert.That(signature, Does.Contain("bump"));
+            Assert.That(signature, Does.Contain("side effects"));
+        }
+
+        [Test]
+        public void SignatureAt_PureFunction_IsNotMarked()
+        {
+            string? signature = FilterCompletion.SignatureAt("always_true", 11, FilterTestHost.Registry);
+
+            Assert.That(signature, Does.Not.Contain("side effects"));
         }
 
         [Test]

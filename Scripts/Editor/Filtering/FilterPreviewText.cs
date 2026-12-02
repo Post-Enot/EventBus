@@ -46,6 +46,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering.Editor
             return highlightClass switch
             {
                 FilterHighlightClass.Function => isPro ? "#7CB3FF" : "#0050A0",
+                FilterHighlightClass.SideEffectFunction => isPro ? "#E8A33D" : "#8A5300",
                 FilterHighlightClass.Builtin => isPro ? "#C586C0" : "#AF00DB",
                 FilterHighlightClass.Literal => isPro ? "#B5CEA8" : "#098658",
                 FilterHighlightClass.Unknown => isPro ? "#F48771" : "#A31515",

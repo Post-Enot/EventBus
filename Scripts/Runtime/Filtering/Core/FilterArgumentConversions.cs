@@ -72,6 +72,27 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
         /// <summary>Точное совпадение типов (предпочтительнее расширения при выборе перегрузки).</summary>
         public static bool IsExact(Type from, Type to) => from == to;
 
+        /// <summary>
+        /// Общий тип двух значений: совпадающий либо расширение одной из сторон (ветки <c>if</c>).
+        /// <see langword="null"/> — типы несовместимы.
+        /// </summary>
+        public static Type? UnifyTypes(Type left, Type right)
+        {
+            if (left == right)
+            {
+                return left;
+            }
+            if (CanConvert(left, right))
+            {
+                return right;
+            }
+            if (CanConvert(right, left))
+            {
+                return left;
+            }
+            return null;
+        }
+
         /// <summary>Оборачивает thunk расширяющим преобразованием.</summary>
         /// <returns><see langword="false"/>, если преобразование не поддерживается.</returns>
         public static bool TryWiden<TContext>(object thunk, Type from, Type to, out object? converted)

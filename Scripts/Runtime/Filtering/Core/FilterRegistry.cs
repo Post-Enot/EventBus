@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using UnityEngine;
 
 namespace PostEnot.Toolkits.EventManagement.Filtering
 {
@@ -18,6 +19,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
     {
         /// <summary>Сколько параметров (без контекста) может быть у функции.</summary>
         public const int MaxFunctionArguments = 6;
+
+        /// <summary>
+        /// Имена, которые нельзя занимать функцией: встроенные <c>all</c>/<c>any</c>/<c>none</c>/<c>not</c>/<c>if</c>
+        /// обрабатываются биндером раньше реестра, а <c>true</c>/<c>false</c> разбираются как литералы —
+        /// функция с таким именем была бы недостижима из выражения.
+        /// </summary>
+        private static readonly string[] ReservedNames = { "all", "any", "none", "not", "if", "true", "false" };
 
         private readonly List<FilterMethodInfo> _methods = new();
         private readonly Dictionary<string, List<FilterMethodInfo>> _methodsByName = new(StringComparer.OrdinalIgnoreCase);
@@ -48,6 +56,13 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 return names;
             }
         }
+
+        /// <summary>
+        /// Куда писать ошибки сканирования: дубли имён, зарезервированные имена, неверные сигнатуры.
+        /// По умолчанию — <see cref="Debug.LogError(object)"/>. Присвойте <see langword="null"/>, чтобы молчать
+        /// (например, в тестах, где невалидные функции объявлены намеренно).
+        /// </summary>
+        public Action<string>? ErrorLogger { get; set; } = message => Debug.LogError(message);
 
         /// <summary>Сканирует сборку и добавляет найденные функции.</summary>
         /// <param name="assembly">Сборка проекта-потребителя.</param>
@@ -97,6 +112,7 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             }
 
             _scanDiagnostics.AddRange(diagnostics);
+            LogErrors(diagnostics);
             return diagnostics;
         }
 
@@ -201,40 +217,47 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
 
         private void AddMethod(FilterMethodInfo info, List<FilterDiagnostic> diagnostics)
         {
-            IReadOnlyList<FilterMethodInfo> existing = GetMethods(info.Name);
-            for (int i = 0; i < existing.Count; i += 1)
+            IReadOnlyList<string> names = info.RegistrationNames;
+            for (int i = 0; i < names.Count; i += 1)
             {
-                if ((existing[i].ArgumentCount == info.ArgumentCount)
-                    && (existing[i].ContextType == info.ContextType))
-                {
-                    diagnostics.Add(new FilterDiagnostic(
-                        FilterSeverity.Error,
-                        FilterDiagnosticCodes.DuplicateFunction,
-                        $"Function '{info.SignatureWithContext}' is already declared in {existing[i].DeclaringType.Name}.",
-                        0,
-                        0));
-                    return;
-                }
-            }
-
-            _methods.Add(info);
-            RegisterName(info.Name, info);
-            if (!string.Equals(info.DisplayName, info.Name, StringComparison.OrdinalIgnoreCase))
-            {
-                // Точное C#-имя тоже принимается: IsBook(...) работает наравне с is_book(...).
-                RegisterName(info.DisplayName, info);
-            }
-
-            IReadOnlyList<string> aliases = info.Aliases;
-            for (int i = 0; i < aliases.Count; i += 1)
-            {
-                string alias = aliases[i];
-                if (string.IsNullOrWhiteSpace(alias) || string.Equals(alias, info.Name, StringComparison.OrdinalIgnoreCase))
+                FilterMethodInfo? clash = FindClash(names[i], info);
+                if (clash == null)
                 {
                     continue;
                 }
-                RegisterName(alias, info);
+                diagnostics.Add(new FilterDiagnostic(
+                    FilterSeverity.Error,
+                    FilterDiagnosticCodes.DuplicateFunction,
+                    $"Function '{info.SignatureWithContext}' conflicts with '{clash.SignatureWithContext}' "
+                    + $"in {clash.DeclaringType.Name}: the name '{names[i]}' is already taken by another function.",
+                    0,
+                    0));
+                return;
             }
+
+            _methods.Add(info);
+            for (int i = 0; i < names.Count; i += 1)
+            {
+                RegisterName(names[i], info);
+            }
+        }
+
+        /// <summary>
+        /// Функция с тем же именем, арностью и контекстом: выражение не смогло бы выбрать одну из них.
+        /// Разные контексты при одном имени разрешены — их различает подбор перегрузки.
+        /// </summary>
+        private FilterMethodInfo? FindClash(string name, FilterMethodInfo info)
+        {
+            IReadOnlyList<FilterMethodInfo> existing = GetMethods(name);
+            for (int i = 0; i < existing.Count; i += 1)
+            {
+                FilterMethodInfo other = existing[i];
+                if ((other.ArgumentCount == info.ArgumentCount) && (other.ContextType == info.ContextType))
+                {
+                    return other;
+                }
+            }
+            return null;
         }
 
         private void RegisterName(string name, FilterMethodInfo info)
@@ -247,6 +270,23 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             if (!list.Contains(info))
             {
                 list.Add(info);
+            }
+        }
+
+        private void LogErrors(List<FilterDiagnostic> diagnostics)
+        {
+            Action<string>? logger = ErrorLogger;
+            if (logger == null)
+            {
+                return;
+            }
+            for (int i = 0; i < diagnostics.Count; i += 1)
+            {
+                FilterDiagnostic diagnostic = diagnostics[i];
+                if (diagnostic.IsError)
+                {
+                    logger($"[Filters] {diagnostic.Message}");
+                }
             }
         }
 
@@ -339,13 +379,39 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
                 Report(diagnostics, $"Method {location}: '{name}' is not a valid function name.");
                 return null;
             }
+            if (IsReservedName(name) || IsReservedName(method.Name))
+            {
+                ReportReserved(diagnostics, location, IsReservedName(name) ? name : method.Name);
+                return null;
+            }
+
+            string[] aliases = attribute?.Aliases ?? Array.Empty<string>();
+            for (int i = 0; i < aliases.Length; i += 1)
+            {
+                string alias = aliases[i];
+                if (string.IsNullOrWhiteSpace(alias))
+                {
+                    continue;
+                }
+                if (!IsValidName(alias))
+                {
+                    Report(diagnostics, $"Method {location}: alias '{alias}' is not a valid function name.");
+                    return null;
+                }
+                if (IsReservedName(alias))
+                {
+                    ReportReserved(diagnostics, location, alias);
+                    return null;
+                }
+            }
 
             return new FilterMethodInfo(
                 method,
                 name,
                 attribute?.Description,
                 attribute?.Category,
-                attribute?.Aliases ?? Array.Empty<string>(),
+                aliases,
+                attribute?.HasSideEffects ?? false,
                 contextType,
                 method.ReturnType,
                 parameterTypes);
@@ -383,6 +449,27 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             }
             return true;
         }
+
+        private static bool IsReservedName(string name)
+        {
+            for (int i = 0; i < ReservedNames.Length; i += 1)
+            {
+                if (string.Equals(name, ReservedNames[i], StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        private static void ReportReserved(List<FilterDiagnostic> diagnostics, string location, string name)
+            => diagnostics.Add(new FilterDiagnostic(
+                FilterSeverity.Error,
+                FilterDiagnosticCodes.ReservedFunctionName,
+                $"Method {location}: the name '{name}' is reserved for a built-in "
+                + "(all, any, none, not, if) or a literal (true, false).",
+                0,
+                0));
 
         private static void Report(List<FilterDiagnostic> diagnostics, string message)
             => diagnostics.Add(new FilterDiagnostic(

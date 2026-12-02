@@ -43,6 +43,30 @@ namespace PostEnot.EventBus.Editor.Tests
         }
 
         [Test]
+        public void If_IsBuiltin()
+        {
+            var spans = FilterHighlighting.Describe("if(always_true())", FilterTestHost.Registry);
+
+            Assert.That(ClassOf(spans, 0), Is.EqualTo(FilterHighlightClass.Builtin));
+        }
+
+        [Test]
+        public void SideEffectFunction_HasOwnHighlightClass()
+        {
+            var spans = FilterHighlighting.Describe("bump()", FilterTestHost.Registry);
+
+            Assert.That(ClassOf(spans, 0), Is.EqualTo(FilterHighlightClass.SideEffectFunction));
+        }
+
+        [Test]
+        public void PureFunction_StaysFunction()
+        {
+            var spans = FilterHighlighting.Describe("always_true()", FilterTestHost.Registry);
+
+            Assert.That(ClassOf(spans, 0), Is.EqualTo(FilterHighlightClass.Function));
+        }
+
+        [Test]
         public void NullRegistry_KeepsBuiltinsButNotFunctions()
         {
             var spans = FilterHighlighting.Describe("all(always_true())", null);

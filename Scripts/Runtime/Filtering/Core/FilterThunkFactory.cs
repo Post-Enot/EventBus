@@ -50,6 +50,31 @@ namespace PostEnot.Toolkits.EventManagement.Filtering
             where TContext : IFilterContext
             => Invoke(nameof(Protect), new[] { typeof(TContext), returnType }, new[] { thunk, logger })!;
 
+        /// <summary>
+        /// Условный thunk ветвления: вычисляется только выбранная ветка.
+        /// <paramref name="elseThunk"/> = <see langword="null"/> — форма без <c>else</c>, результат <c>default</c>.
+        /// </summary>
+        public static object CreateConditional<TContext>(
+            Type resultType,
+            Func<TContext, bool> condition,
+            object thenThunk,
+            object? elseThunk)
+            where TContext : IFilterContext
+            => Invoke(
+                nameof(Conditional),
+                new[] { typeof(TContext), resultType },
+                new object?[] { condition, thenThunk, elseThunk })!;
+
+        /// <summary>Ветвление по условию: невыбранная ветка не вызывается.</summary>
+        public static Func<TContext, T> Conditional<TContext, T>(
+            Func<TContext, bool> condition,
+            Func<TContext, T> thenBranch,
+            Func<TContext, T>? elseBranch)
+            where TContext : IFilterContext
+            => context => condition(context)
+                ? thenBranch(context)
+                : (elseBranch != null ? elseBranch(context) : default!);
+
         private static object? Invoke(string name, Type[] genericArguments, object?[] arguments)
         {
             MethodInfo method = typeof(FilterThunkFactory)
