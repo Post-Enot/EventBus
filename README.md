@@ -265,6 +265,8 @@ onPlayerDied.Register(eventBus, context => { /* context — PlayerDiedEvent */ }
 
 Один экземпляр `TypedEvent<TEvent>` допускает несколько подписчиков; `Unregister` снимает ровно переданный колбэк. `TypedEvent` (без generic) — инспекторная обёртка: внутри `[SerializeReference] ITypedEvent`, редакторный пикер создаёт `TypedEvent<TEvent>`.
 
+С версии `0.3.0` ссылка отдаёт `EventType` — тип события, на который она настроена; это полезно, когда решение принимается по типу.
+
 ### `TypedEventRedirector` и `TypedEventRedirector<TEvent>`
 
 Если событие нужно перенаправить в `UnityEvent` (вызов методов из инспектора), используйте `TypedEventRedirector`:
@@ -286,6 +288,186 @@ private void OnDisable() => onPlayerDied.Unregister(eventBus);
 - `TypedEvent` теперь — ссылка на событие с C#-колбэком (`ITypedEvent` + `TypedEvent<TEvent>`).
 - Прежний `TypedEvent` (пикер + `UnityEvent`) переименован в `TypedEventRedirector`; прежний `TypedEvent<TEvent>` — в `TypedEventRedirector<TEvent>`; `ITypedEvent` — в `ITypedEventRedirector`.
 - Сериализованные ссылки не мигрируют автоматически: managed reference хранит имя типа. Старые поля `TypedEvent`/`TypedEvent<TEvent>` нужно переназначить на `TypedEventRedirector`/`TypedEventRedirector<TEvent>` и заново выбрать события в инспекторе.
+
+## Фильтрация событий
+
+Язык предикатов, в котором есть ровно две вещи: **вызовы функций** и **литералы как в C#**. Операторов, переменных, арифметики и сравнений нет — предикаты комбинируют встроенные `all`, `any`, `none`, `not`.
+
+### Быстрый старт
+
+1. Опишите свой контекст — payload и состояние мира в нём типизированы, поэтому упаковки нет:
+
+```csharp
+public readonly struct ItemContext : IFilterContext
+{
+    public ItemContext(ItemTaken payload, WorldState world)
+    {
+        Payload = payload;
+        World = world;
+    }
+
+    public ItemTaken Payload { get; }
+    public WorldState World { get; }
+    public Type? EventType => typeof(ItemTaken);
+}
+```
+
+2. Объявите функции — обычные статические методы:
+
+```csharp
+public static class ItemFilters
+{
+    [FilterFunction("is_book", Category = "Items", Description = "Событие про книгу")]
+    public static bool IsBook(in ItemContext context) => context.Payload.Item is Book;
+
+    [FilterFunction("day_is", Category = "World")]
+    public static bool DayIs(in ItemContext context, int day) => context.World.Day == day;
+}
+```
+
+3. Соберите реестр и канал:
+
+```csharp
+var registry = new FilterRegistry();
+registry.Scan(typeof(ItemFilters).Assembly);            // функции
+registry.AddEventTypes(typeof(ItemFilters).Assembly);   // типы [TypedEvent] — для окна и применимости
+
+var runtime = new FilterRuntime(registry, eventBus, logger);
+var channel = runtime.CreateChannel<ItemContext>();
+channel.When("all(is_book(), day_is(1))", () => tutorial.RequestShow());
+
+eventBus.Register<ItemTaken>(payload => channel.Dispatch(new ItemContext(payload, world)));
+```
+
+Если мир не нужен, берите готовый контекст пакета: `runtime.Tap<ItemTaken>(scope)` вернёт `FilterChannel<EventContext<ItemTaken>>` и сам подпишется на шину.
+
+4. В инспекторе — поле `FilterExpression`: тот же текст с проверкой ошибок под полем.
+
+### Литералы
+
+| Вид | Примеры |
+|---|---|
+| `bool` | `true`, `false` |
+| `int` | `123`, `0x7B`, `0b1010`, `1_000` |
+| `uint` | `7u`, `0x10u` |
+| `long` | `123L` |
+| `ulong` | `9ul`, `9UL` |
+| `float` | `1.5f`, `1e3f` |
+| `double` | `1.5`, `1e3`, `1.5d` |
+| `string` | `"текст"`, `@"C:\path"`, экранирование `\\ \" \n \t \r \0 \uXXXX` |
+| `char` | `'A'`, `'\n'`, `'\u0041'` |
+
+Отрицательные числа — часть литерала: `-5`, `-1.5f`. Приводимость только расширяющая, как в C#: `int` → `long`/`float`/`double`, `long` → `float`/`double`, `float` → `double`, `char` → числа. Сужающих преобразований нет: `float_is(1.5)` — ошибка, нужно `1.5f`. `enum`-параметры не поддерживаются.
+
+### Грамматика
+
+```
+expression ::= call
+call       ::= identifier "(" [ argument { "," argument } ] ")"
+argument   ::= literal | call
+```
+
+Корень — обязательно вызов, возвращающий `bool`. Вложенные вызовы разрешены у любых функций: значение вложенного вызова подставляется в параметр, если типы совместимы.
+
+### Встроенные функции
+
+| Функция | Арность | Смысл |
+|---|---|---|
+| `all(a, b, …)` | 0–256 | истина, когда истинны все; `all()` — истина |
+| `any(a, b, …)` | 0–256 | истина, когда истинен хотя бы один; `any()` — ложь |
+| `none(a, b, …)` | 0–256 | истина, когда ни один не истинен |
+| `not(a)` | 1 | отрицание |
+
+### Правила функций проекта
+
+- `public static`;
+- первый параметр — тип, реализующий `IFilterContext` (обычно `in MyContext`); его можно не указывать, тогда функция не зависит от контекста;
+- остальные параметры — `bool`, `int`, `uint`, `long`, `ulong`, `float`, `double`, `string`, `char`;
+- результат — `bool` или один из тех же примитивов;
+- имя — `snake_case` от имени метода (`IsBook` → `is_book`), точное C#-имя и `Aliases` тоже принимаются;
+- функция должна быть чистой: не менять состояние и не отправлять события.
+
+### Типизированные результаты и вложенные вызовы
+
+Функция может вернуть не только `bool`, поэтому арифметика и строки живут в функциях проекта — операторы для этого не нужны:
+
+```csharp
+[FilterFunction("sum")]
+public static int Sum(in ItemContext context, int left, int right) => left + right;
+
+[FilterFunction("count")]
+public static int Count(in ItemContext context) => context.World.Items.Count;
+```
+
+```text
+value_is(sum(count(), 1))
+all(is_book(), count_gt(2))
+gate(sum(1, 2))
+```
+
+Правила подстановки:
+
+| Аргумент | Правило |
+|---|---|
+| литерал | расширяющие преобразования C#: `int` → `long`/`float`/`double`, `char` → числа, `float` → `double` |
+| результат вызова | те же расширяющие преобразования; сужающих нет (`float_is(double_value())` — ошибка) |
+
+Корень выражения обязан быть `bool`; value-функция в корне (`count()`) и в `all/any/none` (`all(count())`) — ошибка. Если функция бросает исключение, её результат равен `default` её типа (`0`, `'\0'`, `null`), исключение логируется один раз, функция помечается сломанной.
+
+### Применимость
+
+Один и тот же текст может подходить для одного контекста и не подходить для другого:
+
+| Статус | Когда | Поведение |
+|---|---|---|
+| применимо | все вызовы разрешились под контекст | фильтр вычисляется |
+| не применимо | имя функции есть, но она не принимает этот контекст | `IsApplicable == false`, вычисление даёт `false`, ошибок нет |
+| ошибка | синтаксис, неизвестное имя, арность, тип литерала | `HasErrors`, диагностика с позицией |
+
+### Стоимость
+
+| Контекст функции | Упаковка |
+|---|---|
+| `in MyContext` (свой тип) | нет: ни контекста, ни payload |
+| `in EventContext<TEvent>` (пакет) | нет; мир лежит как `object` |
+| `in IFilterContext` (универсальная функция) | контекст упаковывается на каждом вызове |
+
+Литералы превращаются в константные thunk'и, результаты вызовов — в thunk'и значений; вычисление не создаёт массива аргументов и не аллоцирует.
+
+### Ограничения
+
+- у пользовательской функции не больше 6 параметров, у `all`/`any`/`none` — до 256 аргументов; лексем не больше 2048; вложенность до 16;
+- нет операторов, переменных, `null`, комментариев, доступа к полям;
+- `FilterRuntime`/`FilterChannel` — главный поток; `Dispose` не вызывайте изнутри обработчика;
+- исключение внутри функции логируется один раз, функция помечается сломанной и возвращает ложь;
+- ошибки не бросаются: программа становится невалидной, текст ошибок — в `FilterProgram.Diagnostics`.
+
+### Инструменты редактора
+
+Поле `FilterExpression` в инспекторе:
+
+- **подсвеченное превью** под полем: функции, встроенные, литералы и неизвестные имена разными цветами (тот же токенайзер, что у компилятора, поэтому подсветка не расходится с языком);
+- **штатное поведение инспектора**: поле привязано к `SerializedProperty` (`BindProperty`), поэтому работают Undo, mixed value и контекстное меню свойства;
+- **проверка с учётом контекста**, если на поле стоит атрибут:
+
+```csharp
+[SerializeField, FilterContext(typeof(ItemContext))]
+private FilterExpression startFilter = new();
+```
+
+Без атрибута проверяются только синтаксис, имена, арность и типы; с атрибутом ещё и то, что выражение вообще применимо к этому контексту.
+
+Для собственных редакторных инструментов есть `FilterHighlighting.Describe(текст, реестр)` — разбивает выражение на фрагменты с классами подсветки.
+
+### Миграция 0.3.0
+
+Обратная совместимость полная — из 0.2.0 ничего не удалено. Добавлены:
+
+- `TypedEvent.EventType` — тип выбранного события;
+- `FilterContextAttribute` — контекст для проверки поля;
+- `FilterHighlighting` — разбор выражения на фрагменты подсветки;
+- функции фильтра могут возвращать примитивы, а не только `bool`; аргументами могут быть вложенные вызовы;
+- пространство имён `PostEnot.Toolkits.EventManagement.Filtering`: `IFilterContext`, `EventContext<TEvent>`, `BoxedFilterContext`, `FilterRegistry`, `FilterCompiler`, `FilterProgram<TContext>`, `FilterChannel<TContext>`, `FilterRuntime`, `FilterExpression`, `[FilterFunction]`.
 
 ## Интеграция с системой ввода Unity Input System
 

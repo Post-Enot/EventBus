@@ -23,6 +23,11 @@ namespace PostEnot.Toolkits.EventManagement
         public bool IsConfigured => source != null;
 
         /// <summary>
+        /// Тип выбранного события или <see langword="null"/>, если ссылка не настроена.
+        /// </summary>
+        public Type? EventType => source?.EventType;
+
+        /// <summary>
         /// Подписывает обратный вызов на выбранное событие.
         /// </summary>
         /// <param name="eventBus">Шина событий.</param>
